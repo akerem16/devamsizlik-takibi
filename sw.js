@@ -1,5 +1,5 @@
 // Yeni sürüm yayınlarken CACHE adını artır.
-const CACHE = 'devamsizlik-5';
+const CACHE = 'devamsizlik-6';
 // index.html listede yok: Cloudflare onu / adresine yönlendirir, yönlendirilmiş yanıt önbellekten sayfa olarak açılmaz.
 const FILES = ['./', 'main.js', 'style.css', 'app.js', 'core.js', 'calendar.js', 'store.js', 'pwa.js', 'manifest.json', 'fonts/sg-latin.woff2', 'fonts/sg-latin-ext.woff2', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable.png'];
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' }))))));

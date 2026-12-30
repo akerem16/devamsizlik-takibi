@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as C from '../core.js';
 import { mount } from '../app.js';
+import { sampleState } from './fixture.js';
 
 const root = document.getElementById('root');
 const wait = (ms = 30) => new Promise(r => setTimeout(r, ms));
@@ -24,13 +25,14 @@ const flow = (name, start, fn, date = '2026-12-24') => test(name, async () => {
   assert.equal(root.children.length, 0); assert.equal(mem.push, null);
 });
 const T = { id: 'a', day: 3, start: '09:00', hours: 3, type: 'T' }; // Perşembe
-const two = () => ({ ...C.emptyState(), courses: [C.cleanCourse({ id: 'x', name: 'Fizik', slots: [T] }), C.cleanCourse({ id: 'y', name: 'Kimya', slots: [{ ...T, start: '13:00' }] })] });
+const none = () => ({ ...C.emptyState(), ready: true });
+const two = () => ({ ...none(), courses: [C.cleanCourse({ id: 'x', name: 'Fizik', slots: [T] }), C.cleanCourse({ id: 'y', name: 'Kimya', slots: [{ ...T, start: '13:00' }] })] });
 const add = async name => { await press('[data-v=dersler]'); await press('#dv-new'); q('#dv-name').value = name; await send('#dv-form'); };
 const openForm = async id => { await press('[data-v=dersler]'); await press('#dv-c-' + id); await say('Dersi düzenle'); };
 
-flow('art arda eklenen dersler birbirini ezmez', null, async m => {
+flow('art arda eklenen dersler birbirini ezmez', none(), async m => {
   await add('A'); await add('B'); await add('C');
-  assert.deepEqual(m.state.courses.map(c => c.name), ['A', 'B', 'C']); assert.equal(m.state.sample, false);
+  assert.deepEqual(m.state.courses.map(c => c.name), ['A', 'B', 'C']);
 });
 flow('dönem ortasında gün değişikliği geçmişi korur', two(), async m => {
   await openForm('x'); q('#dv-sd0').value = '0'; await send('#dv-form');
@@ -55,7 +57,7 @@ flow('aynı program ikinci kez yüklenince sorar', two(), async m => {
   await say('Yalnız yeni 1 dersi ekle'); assert.deepEqual(m.state.courses.map(c => c.name), ['Fizik', 'Kimya', 'Tarih']);
 });
 flow('yedek yükleme onay ister', two(), async m => {
-  await press('[data-v=donem]'); const code = C.exportBackup(C.sampleState());
+  await press('[data-v=donem]'); const code = C.exportBackup(sampleState());
   q('#dv-imp').value = code; await press('#dv-ib'); assert.equal(title(), 'Yedek yüklensin mi?');
   await say('Vazgeç'); assert.equal(m.state.courses.length, 2); assert.equal(q('#dv-imp').value, code);
   await press('#dv-ib'); await say('Yedeği yükle'); assert.equal(m.state.courses.length, 5);
@@ -82,7 +84,27 @@ flow('yeni dönem baharı önerir', { ...two(), marks: [{ c: 'x', s: 'a', d: '20
   await press('#dv-ended'); await send('#dv-newterm');
   assert.equal(m.state.term.start, '2027-02-15'); assert.equal(m.state.courses.length, 0); assert.equal(m.state.marks.length, 0);
 }, '2027-02-16');
-flow('ilk açılış güz bittiyse bahar dönemiyle başlar', null, async () => assert.ok(q('#dv-first')), '2027-02-16');
+flow('başlangıç: tanıtım, dönem, ders, bitir', null, async m => {
+  assert.ok(q('.tabs').hidden); assert.equal(q('#dv-h').textContent, 'Kaç imza hakkın kaldı?'); assert.equal(root.querySelectorAll('.course').length, 0);
+  await press('#dv-go'); assert.equal(q('.pickrow[aria-pressed=true]').dataset.t, 'guz-2026');
+  await press('#dv-p-bahar-2027'); assert.equal(m.state.term.start, '2027-02-15');
+  await press('#dv-go'); assert.ok(!q('#dv-finish'));
+  await press('#dv-new'); assert.ok(!q('#dv-dmore').open); q('#dv-name').value = 'Fizik'; await send('#dv-form');
+  assert.equal(m.state.ready, false); assert.ok(q('.pickrow').textContent.includes('Fizik'));
+  await press('#dv-finish'); assert.equal(m.state.ready, true); assert.ok(!q('.tabs').hidden); assert.ok(q('#dv-main').textContent.includes('Dönem 15 Şubat günü başlıyor'));
+});
+flow('başlangıçta güz bittiyse yalnız bahar sunulur', null, async () => {
+  await press('#dv-go'); assert.equal(root.querySelectorAll('.pickrow').length, 1); assert.equal(q('.pickrow[aria-pressed=true]').dataset.t, 'bahar-2027');
+}, '2027-01-20');
+flow('başlangıçta program kodu yüklenir', null, async m => {
+  await press('#dv-code'); q('#dv-imp').value = 'bozuk'; await press('#dv-ib'); assert.ok(q('#dv-ierr').textContent.startsWith('Kod okunamadı'));
+  q('#dv-imp').value = C.exportProgram(sampleState()); await press('#dv-ib');
+  assert.equal(title(), ''); assert.equal(root.querySelectorAll('.pickrow').length, 5); await press('#dv-finish'); assert.equal(m.state.ready, true);
+});
+flow('başlangıçta yedek doğrudan uygulamayı açar', null, async m => {
+  await press('#dv-code'); q('#dv-imp').value = C.exportBackup(sampleState()); await press('#dv-ib'); assert.equal(m.state.ready, true); assert.ok(!q('.tabs').hidden);
+});
+flow('yarıda kalan başlangıç derslerden sürer', { ...two(), ready: false }, async () => assert.equal(root.querySelectorAll('.pickrow').length, 2));
 flow('başka sekmedeki kayıt alınır', two(), async m => {
   const s = two(); s.courses[0].name = 'Öteki'; m.push(s); assert.ok(q('#dv-main').textContent.includes('Öteki'));
 });
@@ -102,8 +124,8 @@ flow('açık bölüm ayar kaydolunca kapanmaz, hatalı kod bölümü açar', two
   await press('[data-v=donem]'); await press('#dv-ib'); assert.ok(q('#dv-dprog').open);
   q('#dv-ded').click(); await wait(); assert.ok(q('#dv-dprog').open);
 });
-flow('örnek veriyle hatırlatma verilmez', null, async () => {
-  await press('[data-v=donem]'); await press('#dv-remind'); assert.ok(q('#dv-toast').textContent.includes('Önce kendi'));
+flow('ders yokken hatırlatma verilmez', none(), async () => {
+  await press('[data-v=donem]'); await press('#dv-remind'); assert.ok(q('#dv-toast').textContent.includes('Önce derslerini'));
 });
 flow('bugünkü ders sınırı aşıracaksa uyarır', { ...two(), courses: [C.cleanCourse({ id: 'x', name: 'Fizik', slots: [T], priorT: 10 })] }, async () => {
   assert.ok(q('.sess').textContent.includes('Bugünkü dersi kaçırırsan sınırı aşarsın')); assert.ok(q('.sess .tag.low'));
@@ -113,7 +135,7 @@ flow('bugünkü imza sayısı değişir, eksik imza ona uyar', two(), async m =>
   await press('.pick [data-n="1"]'); assert.equal(title(), ''); assert.equal(m.state.marks[0].miss, 1); assert.equal(m.state.marks[0].n, 1);
   assert.ok(q('#dv-main').textContent.includes('2 ders, 4 imza')); await press('#dv-g0'); assert.equal(m.state.marks[0].n, 1);
 });
-flow('formda imza ders saatini izler, elle değişirse kalır', null, async m => {
+flow('formda imza ders saatini izler, elle değişirse kalır', none(), async m => {
   const type = (sel, v) => { q(sel).value = v; q(sel).dispatchEvent(new Event('input', { bubbles: true })); };
   await press('[data-v=dersler]'); await press('#dv-new'); q('#dv-name').value = 'Blok';
   type('#dv-sh0', '4'); assert.equal(q('#dv-si0').value, '4'); type('#dv-si0', '1'); type('#dv-sh0', '3'); assert.equal(q('#dv-si0').value, '1');

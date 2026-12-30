@@ -32,12 +32,11 @@ export async function mount(root, { store, now = () => new Date() }) {
   mounted.set(root, unmount);
 
   const today = () => C.iso(now());
-  // Örnek veri güz dönemine göre yazıldı, dönem geçtiyse boş ve güncel dönemle başla.
-  const fresh = () => { const s = C.sampleState(); return C.inTerm(s, today()) ? s : C.emptyState(C.termFor(today())); };
-  let view = 'bugun', day = today(), undo = null, draft = null, openId = null, answers = [], timer;
+  let view = 'bugun', day = today(), undo = null, draft = null, openId = null, answers = [], step = 1, timer;
   const saved = await store.load();
   if (life.signal.aborted) return { unmount };
-  let S = saved ? C.clean(saved) : fresh();
+  let S = saved ? C.clean(saved) : C.emptyState(C.termFor(today()));
+  if (S.courses.length) step = 3; // başlangıç yarıda kaldıysa derslerden sürer
 
   root.classList.add('dv');
   root.innerHTML = `<div class="shell"><header class="top"><h1>Devamsızlık takibi</h1><nav class="tabs" aria-label="Bölümler"></nav><span id="dv-week"></span></header><div id="dv-main"></div></div>
@@ -49,7 +48,7 @@ export async function mount(root, { store, now = () => new Date() }) {
     const prev = S; S = next; render();
     const ok = await store.save(S);
     if (ok === false) return toast('Bu tarayıcı kayda izin vermiyor. Veriler sayfa kapanınca silinir.');
-    if (!S.sample) store.persist?.();
+    if (S.courses.length) store.persist?.();
     if (msg) toast(msg, prev); else toastEl.hidden = true;
   }
   function toast(msg, prev = null) {
@@ -88,6 +87,7 @@ export async function mount(root, { store, now = () => new Date() }) {
     }).join('');
     const body = !S.courses.length
       ? `<p class="sub">Haftalık programını bir kez gir, sonra yalnız gitmediğin dersleri işaretle.</p><p style="margin-top:18px"><button class="btn red" id="dv-first" data-a="new">İlk dersini ekle</button></p>`
+      : day < S.term.start ? `<p class="sub">Dönem ${esc(fmt(S.term.start))} günü başlıyor. O zamana kadar yapman gereken bir şey yok.</p><p style="margin-top:14px"><button class="btn ghost" id="dv-first-week" data-a="day" data-d="${S.term.start}">İlk haftaya bak</button></p>`
       : !C.inTerm(S, day) ? '<p class="sub">Bu gün dönemin dışında kalıyor. Tarihleri Ayarlar bölümünden değiştirebilirsin.</p>'
       : brk ? `<p class="sub">${esc(brk.name)}. ${S.term.deduct ? 'Bu günün dersleri hesaba katılmıyor.' : 'Bu gün ders yok.'}${C.missesIn(S, day, day).length ? ' Bu güne ait devamsızlık kaydın sayılmaya devam ediyor, ders sayfasından silebilirsin.' : ''}</p>`
       : !list.length ? '<p class="sub">Bu gün için programında ders yok.</p>'
@@ -124,6 +124,29 @@ export async function mount(root, { store, now = () => new Date() }) {
       }).join('')}</div></section>`;
   }
 
+  const pasteBox = () => `<div class="f"><label for="dv-imp">Program ya da yedek kodu yapıştır</label><textarea id="dv-imp" spellcheck="false"></textarea></div><p class="err" id="dv-ierr" role="alert"></p><p style="margin-top:12px"><button class="btn ghost" data-a="import" id="dv-ib">Yükle</button></p>`;
+  const codeBox = () => `<p class="ask">Arkadaşının gönderdiği program kodunu ya da kendi yedeğini yükle.</p>${pasteBox()}<div class="sec"><button class="btn ghost" data-a="pick">Yedek dosyası seç</button><input type="file" id="dv-file" accept=".json,application/json,text/plain" hidden></div>`;
+
+  // ---- başlangıç: tanıtım, dönem, dersler
+  function startView() {
+    const bar = `<div class="blocks steps" role="img" aria-label="Adım ${step} / 3">${[1, 2, 3].map(n => `<i class="${n <= step ? 'u' : ''}"></i>`).join('')}</div>`;
+    const page = (title, text, html, foot) => `<section class="view start">${bar}<h2 id="dv-h" tabindex="-1">${title}</h2><p class="sub">${text}</p>${html}<div class="stack foot">${foot}</div></section>`;
+    const back = n => `<button class="btn ghost" id="dv-back" data-a="step" data-n="${n}">Geri</button>`;
+    if (step === 1) return page('Kaç imza hakkın kaldı?', 'Derslerini bir kez gir, kalan devamsızlık hakkını hep gör.',
+      `<ol class="how3">${[['Derslerini ekle', 'Gününü, saatini ve kaç imza atıldığını yaz.'], ['Gitmediğini işaretle', 'Tek dokunuş yeter. Gittiklerini işaretlemene gerek yok.'], ['Hakkını takip et', 'Sınıra yaklaşınca uygulama seni uyarır.']].map(([t, d], i) => `<li><b class="no">${i + 1}</b><span><b>${t}</b><br><span class="hint">${d}</span></span></li>`).join('')}</ol><p class="hint">Üyelik yok. Kayıtların yalnız bu cihazda durur.</p>`,
+      '<button class="btn red" id="dv-go" data-a="step" data-n="2">Başla</button><button class="btn ghost" id="dv-code" data-a="code">Program kodum ya da yedeğim var</button>');
+    if (step === 2) {
+      const open = C.TERMS.filter(t => t.end >= today()), list = open.length ? open : C.TERMS.slice(-1);
+      return page('Hangi dönem?', 'NÖHÜ takvimine göre hazır. Tarihleri sonra Ayarlar bölümünden değiştirebilirsin.',
+        `<div class="cards">${list.map(t => `<button class="card pickrow" id="dv-p-${t.id}" data-a="preset" data-t="${t.id}" aria-pressed="${S.term.start === t.start}"><b>${esc(t.name)}</b><span class="hint">${esc(fmt(t.start))} – ${esc(fmt(t.end))}</span></button>`).join('')}</div>`,
+        `<button class="btn red" id="dv-go" data-a="step" data-n="3">Devam</button>${back(1)}`);
+    }
+    const n = S.courses.length;
+    return page('Derslerini ekle', n ? 'Eksik varsa eklemeye devam et. Sonra da ekleyebilirsin.' : 'İlk dersinle başla.',
+      `<div class="cards">${S.courses.map(c => `<button class="card pickrow" id="dv-e-${esc(c.id)}" data-a="editc" data-c="${esc(c.id)}"><b>${esc(c.name)}</b><span class="hint">${C.liveSlots(c).map(s => `${C.DAYS[s.day]} ${s.start}, ${C.signsOf(s)} imza`).join('<br>') || 'Ders günü yok'}</span></button>`).join('')}</div>`,
+      `<button class="btn ${n ? 'ghost' : 'red'}" id="dv-new" data-a="new">${n ? 'Bir ders daha ekle' : 'Ders ekle'}</button>${n ? '<button class="btn red" id="dv-finish" data-a="finish">Bitir</button>' : ''}${back(2)}`);
+  }
+
   function termView() {
     const t = S.term;
     const box = (title, html) => `<div class="card sec"><h3>${title}</h3>${html}</div>`;
@@ -143,7 +166,7 @@ export async function mount(root, { store, now = () => new Date() }) {
       <div class="row"><button class="btn" data-a="download" id="dv-dl">Yedeği indir</button><button class="btn ghost" data-a="copyback" id="dv-cb">Yedeği kopyala</button><button class="btn ghost" data-a="pick" id="dv-pick">Dosyadan yükle</button><input type="file" id="dv-file" accept=".json,application/json,text/plain" hidden></div>`)}
       ${fold('dv-dprog', 'Program paylaş', `<p class="hint gap">Aynı şubedeki arkadaşın program kodunu yapıştırıp dersleri tek seferde ekleyebilir. Program kodunda devamsızlığın yer almaz.</p>
       <div class="row"><button class="btn ghost" data-a="copyprog" id="dv-cp">Program kodunu kopyala</button></div>
-      <div class="f"><label for="dv-imp">Program ya da yedek kodu yapıştır</label><textarea id="dv-imp" spellcheck="false"></textarea></div><p class="err" id="dv-ierr" role="alert"></p><p style="margin-top:12px"><button class="btn ghost" data-a="import" id="dv-ib">Yükle</button></p>`)}
+      ${pasteBox()}`)}
       ${fold('dv-dhow', 'Hesap nasıl yapılıyor', `<div class="how hint"><p>Dönemdeki imzalar toplanır, yüzdesi alınır ve aşağı yuvarlanır. Teorik ve uygulama ayrı hesaplanır.</p><p>Yönetmelik ders saatine baktığı için aynı hesap ders saatiyle de yapılır. İkisi farklı çıkarsa düşük olan hak gösterilir.</p><p>NÖHÜ yönetmeliğinin 17. maddesine göre teorikte %30, uygulamada %20 geçilirse genel sınava girilemez. Sağlık raporu devam hesabında dikkate alınmaz, yani raporlu günü de gitmediğin gün olarak işaretle. Yönetmelik değişebilir, güncel metne öğrenci işlerinden bak.</p><p>Tekrar aldığın derste devamı daha önce sağladıysan teorikte zorunluluk yoktur, uygulamada devam eder.</p><p>Burası kendi takibin içindir. Bağlayıcı olan hocanın yoklama kaydıdır. Üniversitenin resmi uygulaması değildir.</p></div>`)}
       </div></div></section>`;
   }
@@ -162,8 +185,8 @@ export async function mount(root, { store, now = () => new Date() }) {
   function newTerm() {
     const next = C.termFor(C.add(S.term.end, 1)).id;
     openDlg('Yeni döneme geç', `<form id="dv-newterm" novalidate><div class="f"><label for="dv-preset">Dönem</label><select id="dv-preset">${C.TERMS.map(t => `<option value="${t.id}" ${t.id === next ? 'selected' : ''}>NÖHÜ ${esc(t.name)}</option>`).join('')}<option value="">Şimdiki tarihler kalsın</option></select></div>
-      <p class="ask">${S.courses.length && !S.sample ? `${S.courses.length} ders ve ${S.marks.length} kayıt silinecek. Saklamak istersen önce yedeği indir.` : 'Dönem tarihleri ve tatiller değişecek.'}</p>
-      <div class="foot stack">${S.courses.length && !S.sample ? '<button type="button" class="btn" data-a="download">Yedeği indir</button>' : ''}<button class="btn red">${S.courses.length && !S.sample ? 'Sil ve yeni döneme geç' : 'Yeni döneme geç'}</button><button type="button" class="btn ghost" data-a="close">Vazgeç</button></div></form>`);
+      <p class="ask">${S.courses.length ? `${S.courses.length} ders ve ${S.marks.length} kayıt silinecek. Saklamak istersen önce yedeği indir.` : 'Dönem tarihleri ve tatiller değişecek.'}</p>
+      <div class="foot stack">${S.courses.length ? '<button type="button" class="btn" data-a="download">Yedeği indir</button>' : ''}<button class="btn red">${S.courses.length ? 'Sil ve yeni döneme geç' : 'Yeni döneme geç'}</button><button type="button" class="btn ghost" data-a="close">Vazgeç</button></div></form>`);
   }
   function detail() {
     const c = S.courses.find(x => x.id === openId); if (!c) return dlg.close();
@@ -174,13 +197,15 @@ export async function mount(root, { store, now = () => new Date() }) {
   }
   function form(err = '') {
     const c = draft, isNew = !S.courses.some(x => x.id === c.id);
+    const more = $('#dv-dmore')?.open || +c.priorT || +c.priorU || c.exempt || (c.pctT ?? '') !== '' || (c.pctU ?? '') !== '';
     openDlg(isNew ? 'Ders ekle' : 'Dersi düzenle', `<form id="dv-form" novalidate><div class="f"><label for="dv-name">Ders adı</label><input id="dv-name" maxlength="80" autocomplete="off" value="${esc(c.name)}"></div>
-      <div class="f"><span class="lab">Haftalık dersler</span><span class="hint">Blok derste tek imza atılıyorsa imzaya 1 yaz.</span>${c.slots.map((s, i) => `<div class="slot"><label>Gün<select id="dv-sd${i}">${FULL.map((d, n) => `<option value="${n}" ${n === s.day ? 'selected' : ''}>${d}</option>`).join('')}</select></label><label>Başlangıç<input type="time" id="dv-st${i}" value="${s.start}"></label>
+      <div class="f"><span class="lab">Haftalık dersler</span><span class="hint">Üç saatlik derste tek imza atılıyorsa imzaya 1 yaz.</span>${c.slots.map((s, i) => `<div class="slot"><label>Gün<select id="dv-sd${i}">${FULL.map((d, n) => `<option value="${n}" ${n === s.day ? 'selected' : ''}>${d}</option>`).join('')}</select></label><label>Başlangıç<input type="time" id="dv-st${i}" value="${s.start}"></label>
         <label>Kaç ders saati<input type="number" inputmode="numeric" min="1" max="12" id="dv-sh${i}" data-i="${i}" data-prev="${s.hours}" value="${s.hours}"></label><label>Kaç imza atılıyor<input type="number" inputmode="numeric" min="1" max="12" id="dv-si${i}" value="${s.signs ?? s.hours}"></label><label class="full">Tür<select id="dv-sy${i}">${Object.entries(C.TYPES).map(([k, v]) => `<option value="${k}" ${k === s.type ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
         ${c.slots.length > 1 ? `<button type="button" class="link" data-a="delslot" data-i="${i}">Bu günü kaldır</button>` : ''}</div>`).join('')}${c.slots.length < 20 ? '<div><button type="button" class="btn ghost" id="dv-addslot" data-a="addslot">Ders günü ekle</button></div>' : ''}</div>
+      <details class="more" id="dv-dmore" ${more ? 'open' : ''}><summary>Ek ayarlar</summary><p class="hint">Dönem ortasında başlıyorsan, dersi tekrar alıyorsan ya da sınırı farklıysa.</p>
       <div class="f"><span class="lab">Şimdiye kadar eksik imzan</span><span class="hint">Dönem ortasında başlıyorsan bildiğin toplamı yaz.</span><div class="two"><label>Teorik<input type="number" inputmode="numeric" min="0" id="dv-prt" value="${c.priorT}"></label><label>Uygulama<input type="number" inputmode="numeric" min="0" id="dv-pru" value="${c.priorU}"></label></div></div>
       <label class="check"><input type="checkbox" id="dv-ex" ${c.exempt ? 'checked' : ''}><span>Teorikte devam zorunluluğum yok<br><span class="hint">Dersi tekrar alıyorsan ve devamı daha önce sağladıysan.</span></span></label>
-      <div class="f"><span class="lab">Bu derse özel sınır (%)</span><span class="hint">Boş bırakırsan dönem ayarı geçerli olur.</span><div class="two"><label>Teorik<input type="number" inputmode="numeric" min="0" max="100" id="dv-ct" value="${c.pctT ?? ''}"></label><label>Uygulama<input type="number" inputmode="numeric" min="0" max="100" id="dv-cu" value="${c.pctU ?? ''}"></label></div></div>
+      <div class="f"><span class="lab">Bu derse özel sınır (%)</span><span class="hint">Boş bırakırsan dönem ayarı geçerli olur.</span><div class="two"><label>Teorik<input type="number" inputmode="numeric" min="0" max="100" id="dv-ct" value="${c.pctT ?? ''}"></label><label>Uygulama<input type="number" inputmode="numeric" min="0" max="100" id="dv-cu" value="${c.pctU ?? ''}"></label></div></div></details>
       <p class="err" role="alert">${esc(err)}</p><div class="foot row"><button class="btn red">Kaydet</button>${isNew ? '' : '<button type="button" class="btn ghost" data-a="delcourse">Dersi sil</button>'}</div></form>`);
   }
   function readForm() {
@@ -197,11 +222,11 @@ export async function mount(root, { store, now = () => new Date() }) {
     const typed = KEEP.map(k => [k, $('#' + k)?.value]).filter(x => x[1]);
     const opened = [...root.querySelectorAll('details[open]')].map(d => d.id);
     root.querySelector('.tabs').innerHTML = TABS.map(([k, n, svg]) => `<button id="dv-t-${k}" data-a="view" data-v="${k}" ${k === view ? 'aria-current="page"' : ''}>${svg}<span>${n}</span></button>`).join('');
+    $('.tabs').hidden = $('#dv-week').hidden = !S.ready;
     const w = C.weekNo(S, today());
     $('#dv-week').textContent = C.inTerm(S, today()) ? `${w}. hafta` : 'Dönem dışı';
     const wide = matchMedia('(min-width:900px)').matches;
-    $('#dv-main').innerHTML = (S.sample ? '<div class="note"><span>Örnek veri</span><button class="btn small" id="dv-clear" data-a="clear">Kendi derslerimi gir</button></div>'
-      : today() > S.term.end ? '<div class="note"><span>Bu dönem bitti.</span><button class="btn small" id="dv-ended" data-a="newterm">Yeni döneme geç</button></div>' : '') +
+    $('#dv-main').innerHTML = !S.ready ? startView() : (today() > S.term.end ? '<div class="note"><span>Bu dönem bitti.</span><button class="btn small" id="dv-ended" data-a="newterm">Yeni döneme geç</button></div>' : '') +
       (view === 'donem' ? termView() : wide ? `<div class="duo">${dayView()}${listView()}</div>` : view === 'bugun' ? dayView() : listView());
     for (const [k, v] of typed) { const el = $('#' + k); if (el) el.value = v; }
     for (const id of opened) { const d = $('#' + id); if (d) d.open = true; }
@@ -212,9 +237,8 @@ export async function mount(root, { store, now = () => new Date() }) {
     try { await navigator.clipboard.writeText(txt); toast(msg); }
     catch { const t = $('#dv-imp'); if (!t) return toast('Kopyalanamadı'); $('#dv-dprog').open = true; t.value = txt; t.focus(); t.select(); toast('Kod aşağıdaki kutuda seçili, elle kopyala'); }
   };
-  const hasData = () => !S.sample && S.courses.length > 0;
-  const realTerm = () => JSON.stringify(S.term) === JSON.stringify(C.sampleState().term) ? C.applyTerm(S.term, C.termFor(today())) : S.term;
-  const codeError = msg => { $('#dv-dprog').open = true; $('#dv-ierr').textContent = msg; };
+  const hasData = () => S.courses.length > 0;
+  const codeError = msg => { const d = $('#dv-dprog'); if (d) d.open = true; $('#dv-ierr').textContent = msg; };
   /** Dosyayı indirtir. Ana ekrana kurulu uygulamada da çalışması için gerçek bir bağlantı kullanılır. */
   const saveFile = (name, type, data) => {
     const a = document.createElement('a'), url = URL.createObjectURL(new Blob([data], { type }));
@@ -222,13 +246,13 @@ export async function mount(root, { store, now = () => new Date() }) {
   };
   function loadCode(str) {
     let r; try { r = C.readCode(S, str.trim()); } catch (x) { codeError(x.message); return; }
-    const put = (next, msg) => { dlg.close(); const t = $('#dv-imp'); if (t) t.value = ''; view = 'dersler'; commit(next, msg); };
+    const put = (next, msg) => { dlg.close(); const t = $('#dv-imp'); if (t) t.value = ''; view = 'dersler'; step = 3; commit(next, msg); };
     if (r.kind === 'backup') {
       const go = () => put(r.state, 'Yedek yüklendi');
       if (!hasData()) return go();
       return ask('Yedek yüklensin mi?', `Yedekte ${r.state.courses.length} ders ve ${r.state.marks.length} kayıt var. Şu anki ${S.courses.length} dersin ve ${S.marks.length} kaydın yerine geçecek.`, [['Yedeği yükle', go, 'red']]);
     }
-    const plus = list => () => { try { put(C.addCourses(S, list), `${list.length} ders eklendi`); } catch (x) { dlg.close(); codeError(x.message); } };
+    const plus = list => () => { try { put(C.addCourses(S, list), `${list.length} ders eklendi`); } catch (x) { if (S.ready) dlg.close(); codeError(x.message); } };
     if (!r.dups.length) return plus(r.courses)();
     const fresh = r.courses.filter(c => !r.dups.includes(c));
     ask('Bu dersler zaten var', `${r.dups.map(c => c.name).join(', ')} programında kayıtlı.`, [...(fresh.length ? [[`Yalnız yeni ${fresh.length} dersi ekle`, plus(fresh), 'red']] : []), ['Hepsini yine de ekle', plus(r.courses), 'ghost']]);
@@ -265,7 +289,11 @@ export async function mount(root, { store, now = () => new Date() }) {
     newterm() { newTerm(); },
     delmark(e) { commit({ ...S, marks: S.marks.filter(m => !(m.c === openId && m.s === e.dataset.s && m.d === e.dataset.d)) }, 'Kayıt silindi'); detail(); },
     delbrk(e) { commit({ ...S, term: { ...S.term, breaks: S.term.breaks.filter(b => b.id !== e.dataset.b) } }, 'Gün silindi'); },
-    clear() { view = 'bugun'; commit({ ...S, term: realTerm(), sample: false, courses: [], marks: [] }, 'Örnek dersler kaldırıldı'); },
+    step(e) { step = +e.dataset.n; render(); $('#dv-h')?.focus({ preventScroll: true }); scrollTo(0, 0); },
+    preset(e) { const t = C.TERMS.find(x => x.id === e.dataset.t); if (t) commit({ ...S, term: C.applyTerm(S.term, t) }); },
+    editc(e) { openId = e.dataset.c; act.edit(); },
+    code() { openDlg('Kod ya da yedek yükle', codeBox()); },
+    finish() { view = 'bugun'; day = today(); commit({ ...S, ready: true }); scrollTo(0, 0); },
     copyprog() { copy(C.exportProgram(S), 'Program kodu kopyalandı'); },
     copyback() { copy(C.exportBackup(S), 'Yedek kopyalandı. Kendine mesaj ya da not olarak sakla'); },
     download() {
@@ -273,7 +301,7 @@ export async function mount(root, { store, now = () => new Date() }) {
       commit({ ...S, backup: today() }).then(() => toast('Yedek indirildi'));
     },
     remind() {
-      if (!hasData()) return toast('Önce kendi derslerini ekle');
+      if (!hasData()) return toast('Önce derslerini ekle');
       const url = location.protocol === 'https:' ? location.href.split(/[?#]/)[0] : '';
       const r = calendar(S, today(), { when: $('#dv-when').value, url });
       if (!r.count) return toast('Dönemde kalan ders yok');
@@ -299,14 +327,13 @@ export async function mount(root, { store, now = () => new Date() }) {
         if (!C.scheduleChanged(old, c) || !C.inTerm(S, today()) || today() === S.term.start) return put(null)();
         return ask('Program ne zaman değişti?', 'Dönem içinde değiştiyse geçmiş haftalar eski programa göre kalır.', [['Bugünden itibaren böyle', put(today()), 'red'], ['Baştan beri böyleydi, düzeltiyorum', put(null), 'ghost']], () => form());
       }
-      // Örnekler açıkken ilk gerçek ders eklenirse örnekler kalkar.
-      let next; try { next = C.addCourses(S.sample ? { ...S, term: realTerm() } : S, [c]); } catch (x) { return form(x.message); }
+      let next; try { next = C.addCourses(S, [c]); } catch (x) { return form(x.message); }
       dlg.close(); commit(next, `${c.name} eklendi`);
     }
     if (e.target.id === 'dv-newterm') {
       const t = C.TERMS.find(x => x.id === $('#dv-preset').value);
       dlg.close(); view = 'bugun'; day = today();
-      commit({ ...S, sample: false, courses: [], marks: [], term: t ? C.applyTerm(S.term, t) : S.term }, 'Yeni dönem hazır');
+      commit({ ...S, courses: [], marks: [], term: t ? C.applyTerm(S.term, t) : S.term }, 'Yeni dönem hazır');
     }
     if (e.target.id === 'dv-brk') {
       const from = $('#dv-bf').value, to = $('#dv-bt').value || from;

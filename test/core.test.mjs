@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as C from '../core.js';
+import { sampleState } from './fixture.js';
 
 const mk = (o = {}, slots = [{ id: 'a', day: 0, start: '09:00', hours: 3, type: 'T' }]) => {
   const s = C.emptyState(); s.courses = [C.cleanCourse({ id: 'x', name: 'Ders', slots, ...o })]; return s;
@@ -52,7 +53,7 @@ test('program paylaşımı kişisel veri taşımaz', () => {
   const r = C.readCode(C.emptyState(), out); assert.equal(r.courses[0].slots[0].hours, 3); assert.equal(r.courses[0].priorT, 0);
 });
 test('yedek gidiş dönüş ve bozuk veri', () => {
-  const s = C.sampleState(); assert.deepEqual(C.readCode(C.emptyState(), C.exportBackup(s)).state, s);
+  const s = sampleState(); assert.deepEqual(C.readCode(C.emptyState(), C.exportBackup(s)).state, s);
   assert.throws(() => C.readCode(s, 'x')); assert.throws(() => C.readCode(s, '{}'));
   const bad = C.clean({ term: { start: '2027-02-31', end: 5 }, courses: [{ id: '"><b>', slots: [{ day: 99, hours: -4, start: 'x' }] }, null], marks: [null, { d: 'x' }] });
   assert.equal(bad.term.start, '2026-09-21'); assert.equal(bad.courses[0].slots[0].day, 6); assert.ok(!bad.courses[0].id.includes('<'));
@@ -103,7 +104,6 @@ test('baştan düzeltmede kayıt ders saatini aşmaz', () => {
 test('program kodu aynı adlı dersleri bildirir', () => {
   const s = mk(); const code = JSON.stringify({ kind: 'program', courses: [{ name: ' DERS ', slots: [] }, { name: 'Yeni', slots: [] }] });
   const r = C.readCode(s, code); assert.equal(r.dups.length, 1); assert.equal(C.addCourses(s, r.courses).courses.length, 3);
-  assert.equal(C.readCode(C.sampleState(), C.exportProgram(C.sampleState())).dups.length, 0);
   assert.throws(() => C.addCourses(s, Array(60).fill(r.courses[0])));
 });
 test('aralıktaki devamsızlıklar bulunur', () => {
@@ -166,4 +166,9 @@ test('tek günün az imzası kalan hakkı yalnız o gün kadar etkiler', () => {
   s = C.setSigns(s, c, sl, d, 1); assert.equal(st(s)[0].left, 10); // 12 saat: o gün 3, kalanı 9 imza
   s = C.setMark(s, c, sl, d, { miss: 1 }); assert.equal(st(s)[0].left, 9);
   s = { ...s, courses: [{ ...c, priorT: 12 }] }; assert.equal(st(s)[0].left, -3); assert.equal(st(s)[0].level, 'over');
+});
+test('eski sürümün örnek dersleri açılışta kaldırılır, gerçek kayıt başlangıcı atlar', () => {
+  const old = sampleState(); delete old.ready; const r = C.clean({ ...old, sample: true });
+  assert.equal(r.courses.length, 0); assert.equal(r.marks.length, 0); assert.equal(r.ready, false);
+  assert.equal(C.clean({ ...old, sample: false }).ready, true);
 });

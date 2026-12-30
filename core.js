@@ -31,7 +31,7 @@ export const applyTerm = (term, preset) => ({
 
 export const emptyState = (preset = TERMS[0]) => ({
   v: 1,
-  sample: false,
+  ready: false, // başlangıç adımları bitti mi
   backup: null, // son yedeğin tarihi
   term: applyTerm({ pctT: 30, pctU: 20, deduct: true }, preset),
   courses: [],
@@ -218,9 +218,11 @@ function cleanMiss(m) {
 }
 export function clean(raw) {
   const def = emptyState(), t = raw?.term || {};
+  if (raw?.sample) raw = { ...raw, courses: [], marks: [] }; // eski sürümün örnek dersleri
+  const courses = arr(raw?.courses).slice(0, MAX_COURSES).map(cleanCourse);
   const ok = isDate(t.start) && isDate(t.end) && t.start <= t.end && diff(t.start, t.end) <= 400;
   return {
-    v: 1, sample: !!raw?.sample, backup: isDate(raw?.backup) ? raw.backup : null,
+    v: 1, ready: raw?.ready ?? courses.length > 0, backup: isDate(raw?.backup) ? raw.backup : null,
     term: {
       start: ok ? t.start : def.term.start, end: ok ? t.end : def.term.end,
       pctT: int(t.pctT, 0, 100, 30), pctU: int(t.pctU, 0, 100, 20), deduct: t.deduct !== false,
@@ -229,7 +231,7 @@ export function clean(raw) {
           .map(b => ({ id: id(b.id), name: text(b.name, 60) || 'Tatil', from: b.from, to: b.to }))
         : def.term.breaks,
     },
-    courses: arr(raw?.courses).slice(0, MAX_COURSES).map(cleanCourse),
+    courses,
     marks: arr(raw?.marks).filter(m => isDate(m?.d)).slice(0, 5000).map(m => ({
       c: String(m.c), s: String(m.s), d: m.d, t: m.t === 'U' ? 'U' : 'T',
       ...(m.off ? { off: true } : cleanMiss(m)),
@@ -255,36 +257,13 @@ export function readCode(state, str) {
       slots: arr(c?.slots).map(s => ({ day: s?.day, start: s?.start, hours: s?.hours, signs: s?.signs, type: s?.type })),
     }));
     if (!courses.length) throw new Error('Bu program kodunda ders yok.');
-    const have = new Set(state.sample ? [] : state.courses.map(c => nameKey(c.name)));
+    const have = new Set(state.courses.map(c => nameKey(c.name)));
     return { kind: 'program', courses, dups: courses.filter(c => have.has(nameKey(c.name))) };
   }
   if (o?.kind === 'backup' && Array.isArray(o.courses)) return { kind: 'backup', state: clean(o) };
   throw new Error('Bu kod bir yedek ya da ders programı değil.');
 }
 export function addCourses(state, courses) {
-  const base = state.sample ? { ...state, sample: false, courses: [], marks: [] } : state;
-  if (base.courses.length + courses.length > MAX_COURSES) throw new Error(`En fazla ${MAX_COURSES} ders eklenebilir.`);
-  return { ...base, courses: [...base.courses, ...courses] };
-}
-
-export function sampleState() {
-  const s = emptyState();
-  const slot = (id, day, start, hours, type = 'T') => ({ id, day, start, hours, type });
-  s.sample = true;
-  s.courses = [
-    { id: 'o1', name: 'Matematik I', slots: [slot('a', 0, '09:00', 2), slot('b', 2, '10:00', 2)] },
-    { id: 'o2', name: 'Fizik I', slots: [slot('a', 1, '13:00', 3), slot('b', 2, '13:00', 2, 'U')] },
-    { id: 'o3', name: 'Veri Yapıları', slots: [slot('a', 2, '15:00', 3), slot('b', 3, '10:00', 2, 'U')] },
-    { id: 'o4', name: 'Lineer Cebir', slots: [slot('a', 4, '10:00', 3)] },
-    { id: 'o5', name: 'Diferansiyel Denklemler', exempt: true, slots: [slot('a', 3, '13:00', 4)] },
-  ].map(cleanCourse);
-  const m = (c, sl, d, t, miss) => ({ c, s: sl, d, t, miss });
-  s.marks = [
-    m('o1', 'a', '2026-10-05', 'T', 2), m('o1', 'b', '2026-10-21', 'T', 2), m('o1', 'a', '2026-11-30', 'T', 1),
-    m('o2', 'b', '2026-10-07', 'U', 2), m('o2', 'b', '2026-12-02', 'U', 2), m('o2', 'a', '2026-10-13', 'T', 3),
-    m('o3', 'a', '2026-10-14', 'T', 3), m('o3', 'b', '2026-11-19', 'U', 2),
-    m('o4', 'a', '2026-10-02', 'T', 3), m('o4', 'a', '2026-10-23', 'T', 3), m('o4', 'a', '2026-11-27', 'T', 3), m('o4', 'a', '2026-12-11', 'T', 3),
-    { c: 'o1', s: 'b', d: '2026-12-09', t: 'T', off: true },
-  ];
-  return s;
+  if (state.courses.length + courses.length > MAX_COURSES) throw new Error(`En fazla ${MAX_COURSES} ders eklenebilir.`);
+  return { ...state, courses: [...state.courses, ...courses] };
 }

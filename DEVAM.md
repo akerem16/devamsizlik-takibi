@@ -1,6 +1,6 @@
 # Devam dokümanı
 
-Son güncelleme: 30 Aralık 2026. Sürüm: 0.5.0.
+Son güncelleme: 30 Aralık 2026. Sürüm: 0.6.0.
 
 Projenin bugünkü halini, kuralların nereden geldiğini ve bundan sonra ne yapılacağını anlatır. Kodla bu doküman çelişirse kod geçerlidir, dokümanı düzelt.
 
@@ -33,7 +33,8 @@ Projenin bugünkü halini, kuralların nereden geldiğini ve bundan sonra ne yap
 - Bütün günü tek dokunuşla "gitmedim" işaretleme
 - Hazır güz ve bahar tarihleri, "Yeni döneme geç" akışı
 - Ders hatırlatması: programı alarmlı takvim dosyası (`.ics`) olarak verir
-- Çakışan ders uyarısı, örnek veri, açık sekmeler arası eşitleme
+- İlk açılışta üç adımlı başlangıç: tanıtım, dönem, dersler. Örnek veri yok
+- Çakışan ders uyarısı, açık sekmeler arası eşitleme
 - PWA: kurulabilir, çevrimdışı açılır, yeni sürümü haber verir
 
 Henüz yapılmayanlar: `devamsizlik.nohusiber.com` adresinde yayın, gerçek telefonda kurulum denemesi, gerçek kullanıcı denemesi. Kod: [akerem16/devamsizlik-takibi](https://github.com/akerem16/devamsizlik-takibi).
@@ -109,7 +110,7 @@ kalan  = hak − (önceden eksik + işaretlenen eksik imzalar)
 ```js
 {
   v: 1,
-  sample: false,                 // örnek veri gösteriliyor mu
+  ready: true,                   // başlangıç adımları bitti mi
   backup: null,                  // son yedeğin tarihi
   term: {
     start: '2026-09-21', end: '2027-01-03',
