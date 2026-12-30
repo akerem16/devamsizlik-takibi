@@ -1,6 +1,6 @@
 # Devamsızlık takibi
 
-Öğrencinin kendi devamsızlığını imza sayısıyla tuttuğu, çevrimdışı çalışan PWA. Bağımlılık ve derleme adımı yok, sunucu yok. Veriler yalnız kullanıcının tarayıcısında durur.
+Öğrencinin kendi devamsızlığını imza sayısıyla tuttuğu, çevrimdışı çalışan PWA. Bağımlılık ve derleme adımı yok. Ders ve devamsızlık kayıtları yalnız kullanıcının tarayıcısında durur. Ders bildirimi isteğe bağlıdır: açan kullanıcının bildirim adresi ve hatırlatma saatleri sunucuda tutulur, ders adı gitmez.
 
 ## Çalıştırma
 
@@ -21,10 +21,11 @@ Adres `devamsizlik.nohusiber.com`, Cloudflare Workers `main` dalını derleme ad
 | Dosya | Görevi |
 | --- | --- |
 | `core.js` | Hesap, veri modeli, içe ve dışa aktarma. DOM kullanmaz. |
-| `calendar.js` | Programı alarmlı takvim dosyasına çevirir. |
+| `reminders.js` | Bildirim saatlerini hesaplar. |
 | `store.js` | Depolama arayüzü: `load()`, `save(state)`, isteğe bağlı `watch(fn)` ve `persist()`. |
 | `app.js` | Arayüz. `mount(root, { store })` ile herhangi bir kapsayıcıya bağlanır. |
 | `main.js` | Sayfayı başlatır. |
+| `push.js`, `server/` | Ders bildirimi: cihaz tarafı ve Cloudflare Worker. |
 | `pwa.js`, `sw.js`, `manifest.json` | Çevrimdışı çalışma, kurulum, güncelleme bildirimi. |
 | `test/` | Hesap ve arayüz testleri. |
 

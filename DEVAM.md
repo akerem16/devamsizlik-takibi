@@ -1,6 +1,6 @@
 # Devam dokümanı
 
-Son güncelleme: 30 Aralık 2026. Sürüm: 0.7.0.
+Son güncelleme: 30 Aralık 2026. Sürüm: 0.8.0.
 
 Projenin bugünkü halini, kuralların nereden geldiğini ve bundan sonra ne yapılacağını anlatır. Kodla bu doküman çelişirse kod geçerlidir, dokümanı düzelt.
 
@@ -32,14 +32,14 @@ Projenin bugünkü halini, kuralların nereden geldiğini ve bundan sonra ne yap
 - Dönem ortasında program değişikliği: geçmiş haftalar eski programa göre kalır
 - Bütün günü tek dokunuşla "gitmedim" işaretleme
 - Hazır güz ve bahar tarihleri, "Yeni döneme geç" akışı
-- Ders hatırlatması: programı alarmlı takvim dosyası (`.ics`) olarak verir
+- Ders bildirimi: `push.js` (cihaz), `server/` (Cloudflare Worker ve Durable Object). Sunucuda yalnız bildirim adresi ve hatırlatma dakikaları durur, ders adını `sw.js` cihazdaki plandan yazar. İmza anahtarını sunucu ilk istekte kendi üretir
 - İlk açılışta üç adımlı başlangıç: tanıtım, dönem, dersler. Örnek veri yok
 - Çakışan ders uyarısı, açık sekmeler arası eşitleme
 - PWA: kurulabilir, çevrimdışı açılır, yeni sürümü haber verir
 
 Henüz yapılmayanlar: `devamsizlik.nohusiber.com` adresinde yayın, gerçek telefonda kurulum denemesi, gerçek kullanıcı denemesi. Kod: [akerem16/devamsizlik-takibi](https://github.com/akerem16/devamsizlik-takibi).
 
-Testler: `test/core.test.mjs` 31 hesap testi, `test/calendar.test.mjs` 4 takvim testi, `test/ui.test.js` 19 arayüz akışı. Hepsi bir sunucu üzerinden `test/index.html` açılarak çalışır, Node gerekmez. Arayüz dışındakiler Node varsa `npm test` ile de çalışır.
+Testler: `test/core.test.mjs` 35 hesap testi, `test/push.test.js` 7 bildirim testi, `test/ui.test.js` 26 arayüz akışı. Hepsi bir sunucu üzerinden `test/index.html` açılarak çalışır, Node gerekmez. Arayüz dışındakiler Node varsa `npm test` ile de çalışır.
 
 ## 3. İş kuralları
 
@@ -204,7 +204,6 @@ Metinler kısa ve doğrudan. Uyarılar ne olacağını söyler ("Bir hafta kaç�
 | E1 | Gerçek telefonda kurulum denenmedi | Yüksek | Çevrimdışı açılış ve güncelleme masaüstü Edge'de doğrulandı |
 | E2 | iOS'ta kurulu uygulamada dosya indirme denenmedi | Orta | Olmazsa "Yedeği kopyala" var |
 | E3 | Eklenmiş tatil düzenlenemiyor | Düşük | Silip yeniden eklenir |
-| E4 | Takvim dosyası gerçek telefonda denenmedi | Yüksek | Bazı takvimler, özellikle Google Takvim, dosyadaki alarm yerine kendi varsayılan bildirimini kullanabilir |
 
 ## 8. Yol haritası
 
@@ -220,7 +219,7 @@ Cloudflare'de `devamsizlik` adlı Worker depoya bağlı. `main` dalına gönderi
 - Adres: Domains bölümünden `devamsizlik.nohusiber.com` özel alan adı olarak eklenir.
 - `*.workers.dev` adresini kimseyle paylaşma, orada girilen kayıt asıl adrese taşınmaz.
 
-Yayından sonra: adres açılıyor mu, `/index.html` ana sayfaya yönleniyor mu, güvenlik başlıkları geliyor mu, Android ve iPhone'da kurulum, uçak modunda açılış, yedek ve takvim dosyası.
+Yayından sonra: adres açılıyor mu, `/index.html` ana sayfaya yönleniyor mu, güvenlik başlıkları geliyor mu, Android ve iPhone'da kurulum, uçak modunda açılış, yedek ve ders bildirimi.
 
 **Kabul:** HTTPS adresinden ana ekrana kuruluyor, çevrimdışı açılıyor, uygulama kapanıp açılınca kayıt duruyor.
 
@@ -230,14 +229,12 @@ Kalan: kendi derslerinle en az bir hafta kullan, takılınan yerleri buraya yaz.
 
 ### M2. Bahar dönemi (kod tamam)
 
-Kalan: bahar tarihlerini okulun resmi akademik takviminden teyit et.
 
 ### M3. Günlük kullanımı kolaylaştıranlar
 
 - Telafi dersi: haftalık programda olmayan tek seferlik oturum. Toplama eklenir.
 - Birden fazla günü tek işlemle işaretleme ("bu hafta yoktum"). Tek gün için var.
 - Program kodunu bağlantı olarak paylaşma: `#program-...`. Veri adresin `#` sonrasında kalır, sunucuya gitmez.
-- Uygulamanın kendi bildirimi (web push). Takvim dosyası (`calendar.js`) hazır, bölüm 7'deki E4'e bak. Kapalı bir PWA belirli saatte kendi kendine bildirim gösteremez, her dakika çalışan küçük bir sunucu görevi gerekir. Sunucuya yalnız bildirim adresi ve ders saatleri gider, devamsızlık kaydı gitmez. iPhone'da uygulamanın ana ekrana kurulmuş olması şarttır.
 
 ### M4. Modül haline getirme
 

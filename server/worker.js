@@ -1,0 +1,29 @@
+// Cloudflare girişi. Statik dosyaları ASSETS verir, burası yalnız /api/push isteklerine bakar.
+import { DurableObject } from 'cloudflare:workers';
+import { hub, sqlStore } from './push.js';
+
+const SITE = 'https://devamsizlik.nohusiber.com';
+
+export class Push extends DurableObject {
+  constructor(ctx, env) {
+    super(ctx, env);
+    const { storage } = ctx;
+    this.hub = hub({
+      store: sqlStore(storage.sql), site: SITE,
+      alarm: async at => {
+        const cur = await storage.getAlarm();
+        if (at == null) { if (cur != null) await storage.deleteAlarm(); } else if (cur !== at) await storage.setAlarm(at);
+      },
+    });
+  }
+  fetch(request) { return this.hub.handle(request); }
+  alarm() { return this.hub.tick(); }
+}
+
+export default {
+  fetch(request, env) {
+    if (new URL(request.url).pathname !== '/api/push') return env.ASSETS.fetch(request);
+    const push = env.PUSH.jurisdiction('eu'); // kayıtlar Avrupa Birliği'nde kalır
+    return push.get(push.idFromName('push')).fetch(request);
+  },
+};

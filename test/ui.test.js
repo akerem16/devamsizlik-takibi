@@ -14,13 +14,13 @@ const send = async sel => { q(sel).requestSubmit(); await wait(); };
 const title = () => q('dialog').open ? q('#dv-title').textContent : '';
 
 /** Her akış kendi belleğiyle açılır ve sonunda sökülür. */
-const flow = (name, start, fn, date = '2026-12-24') => test(name, async () => {
+const flow = (name, start, fn, date = '2026-12-24', push = null) => test(name, async () => {
   const mem = { state: start && C.clean(start), saves: 0, push: null };
   const store = {
     async load() { return mem.state; }, async save(s) { mem.state = s; mem.saves++; return true; },
     watch(f) { mem.push = f; return () => { mem.push = null; }; },
   };
-  const app = await mount(root, { store, now: () => C.parse(date) });
+  const app = await mount(root, { store, push, now: () => C.parse(date) });
   try { await fn(mem, store); } finally { app.unmount(); }
   assert.equal(root.children.length, 0); assert.equal(mem.push, null);
 });
@@ -124,9 +124,6 @@ flow('açık bölüm ayar kaydolunca kapanmaz, hatalı kod bölümü açar', two
   await press('[data-v=donem]'); await press('#dv-ib'); assert.ok(q('#dv-dprog').open);
   q('#dv-ded').click(); await wait(); assert.ok(q('#dv-dprog').open);
 });
-flow('ders yokken hatırlatma verilmez', none(), async () => {
-  await press('[data-v=donem]'); await press('#dv-remind'); assert.ok(q('#dv-toast').textContent.includes('Önce derslerini'));
-});
 flow('bugünkü ders sınırı aşıracaksa uyarır', { ...two(), courses: [C.cleanCourse({ id: 'x', name: 'Fizik', slots: [T], priorT: 10 })] }, async () => {
   assert.ok(q('.sess').textContent.includes('Bugünkü dersi kaçırırsan sınırı aşarsın')); assert.ok(q('.sess .tag.low'));
 }, '2026-12-31');
@@ -142,3 +139,22 @@ flow('formda imza ders saatini izler, elle değişirse kalır', none(), async m 
   await send('#dv-form'); assert.equal(m.state.courses[0].slots[0].hours, 3); assert.equal(m.state.courses[0].slots[0].signs, 1);
   await press('.course'); assert.ok(q('dialog').textContent.includes('Ders saati karşılığı'));
 });
+const fakePush = (state, o = {}) => { const log = []; return { log, status: async () => ({ state, when: 'before' }), enable: async (w, items) => { log.push(['enable', w, items]); return 'on'; }, sync: async (w, items) => { log.push(['sync', w, items]); }, disable: async () => { log.push(['disable']); }, ...o }; };
+const p1 = fakePush('off');
+flow('bildirim: önce uyarı, kabul edince açılır, kapatılır', two(), async () => {
+  await press('[data-v=donem]'); await press('#dv-pask'); assert.equal(title(), 'Ders bildirimi'); assert.equal(p1.log.length, 0);
+  assert.ok(q('.facts').textContent.includes('Gitmeyen')); q('#dv-pwhen0').value = 'start'; await press('#dv-pon');
+  assert.equal(p1.log[0][1], 'start'); assert.equal(p1.log[0][2].length, 4); assert.equal(title(), ''); // 24 ve 31 Aralık, ikişer ders
+  await press('#dv-poff'); assert.equal(p1.log.at(-1)[0], 'disable'); assert.ok(q('#dv-pask'));
+}, '2026-12-24', p1);
+const p2 = fakePush('off', { enable: async () => { throw new Error('ağ yok'); } });
+flow('bildirim açılamazsa pencere açık kalır', two(), async () => {
+  await press('[data-v=donem]'); await press('#dv-pask'); await press('#dv-pon'); assert.ok(q('#dv-perr').textContent.includes('açılamadı')); assert.ok(!q('#dv-pon').disabled);
+}, '2026-12-24', p2);
+const p3 = fakePush('on');
+flow('bildirim açıkken program değişince saatler yenilenir', two(), async () => {
+  await wait(); assert.equal(p3.log.length, 1); await press('#dv-m0'); await wait(1600); assert.equal(p3.log.length, 2); assert.equal(p3.log[1][2].length, 3);
+}, '2026-12-24', p3);
+flow('ders yokken bildirim açılmaz', none(), async () => {
+  await press('[data-v=donem]'); await press('#dv-pask'); assert.equal(title(), ''); assert.ok(q('#dv-toast').textContent.includes('Önce derslerini'));
+}, '2026-12-24', fakePush('off'));

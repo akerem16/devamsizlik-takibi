@@ -1,5 +1,5 @@
 import * as C from './core.js';
-import { calendar } from './calendar.js';
+import { reminders } from './reminders.js';
 
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const fmt = (s, o = { day: 'numeric', month: 'long' }) => C.parse(s).toLocaleDateString('tr-TR', o);
@@ -18,21 +18,22 @@ const mounted = new WeakMap();
 
 /**
  * root: herhangi bir kapsayıcı · store: { load(), save(state), watch?(fn), persist?() } · now: test için tarih üretici
+ * push: isteğe bağlı bildirim, push.js'teki webPush ile aynı arayüz
  * { unmount } döndürür. Aynı kapsayıcıya ikinci kez bağlanırsa öncekini kaldırır.
  */
-export async function mount(root, { store, now = () => new Date() }) {
+export async function mount(root, { store, push = null, now = () => new Date() }) {
   mounted.get(root)?.();
   const life = new AbortController(), on = { signal: life.signal };
   let unwatch = null;
   const unmount = () => {
     if (life.signal.aborted) return;
-    life.abort(); clearTimeout(timer); unwatch?.(); mounted.delete(root);
+    life.abort(); clearTimeout(timer); clearTimeout(syncT); unwatch?.(); mounted.delete(root);
     root.replaceChildren(); root.classList.remove('dv');
   };
   mounted.set(root, unmount);
 
   const today = () => C.iso(now());
-  let view = 'bugun', day = today(), undo = null, draft = null, openId = null, answers = [], step = 1, timer;
+  let view = 'bugun', day = today(), undo = null, draft = null, openId = null, answers = [], step = 1, timer, syncT, P = null;
   const saved = await store.load();
   if (life.signal.aborted) return { unmount };
   let S = saved ? C.clean(saved) : C.emptyState(C.termFor(today()));
@@ -49,8 +50,23 @@ export async function mount(root, { store, now = () => new Date() }) {
     const ok = await store.save(S);
     if (ok === false) return toast('Bu tarayıcı kayda izin vermiyor. Veriler sayfa kapanınca silinir.');
     if (S.courses.length) store.persist?.();
+    syncSoon();
     if (msg) toast(msg, prev); else toastEl.hidden = true;
   }
+  // ---- bildirim
+  const WHEN = { before: 'Dersten 10 dakika önce', start: 'Ders başlarken', end: 'Ders bitince, işaretlemek için' };
+  const plan = () => reminders(S, Math.floor(now() / 60000), P.when);
+  // Değişiklikler toplu gitsin. Ulaşılamazsa sonraki açılışta ya da değişiklikte yeniden denenir.
+  const syncSoon = (ms = 1500) => { clearTimeout(syncT); if (P?.state === 'on') syncT = setTimeout(() => push.sync(P.when, plan()).catch(() => {}), ms); };
+  const whenBox = id => `<label class="f" for="${id}"><span class="lab">Ne zaman hatırlatsın</span><select id="${id}">${Object.entries(WHEN).map(([k, l]) => `<option value="${k}" ${k === P?.when ? 'selected' : ''}>${l}</option>`).join('')}</select></label>`;
+  function pushBox() {
+    if (P.state === 'install') return '<p class="hint">iPhone\'da bildirim için uygulamayı ana ekrana ekle: Safari\'de Paylaş, sonra Ana Ekrana Ekle. Ardından uygulamayı ana ekrandan açıp buraya dön.</p>';
+    if (P.state === 'none') return '<p class="hint">Bu tarayıcı bildirimi desteklemiyor. Uygulamayı Chrome, Edge, Firefox ya da Safari ile aç.</p>';
+    if (P.state === 'denied') return '<p class="hint">Bildirim izni kapalı. Telefonunun ya da tarayıcının ayarlarından bu site için bildirime izin ver, sonra uygulamayı yeniden aç.</p>';
+    if (P.state === 'on') return `<p class="hint gap"><b>Açık.</b> Ders saatlerinde bu cihaza bildirim gelir.</p>${whenBox('dv-pwhen')}<p class="gap"><button class="btn ghost" data-a="pushoff" id="dv-poff">Bildirimleri kapat</button></p>`;
+    return '<p class="hint gap">Ders saatinde bu cihaza bildirim gelir, uygulama kapalıyken de.</p><button class="btn" data-a="pushask" id="dv-pask">Bildirimleri aç</button>';
+  }
+
   function toast(msg, prev = null) {
     undo = prev; clearTimeout(timer);
     toastEl.innerHTML = `<span>${esc(msg)}</span>${prev ? '<button class="link" data-a="undo">Geri al</button>' : ''}`;
@@ -160,10 +176,8 @@ export async function mount(root, { store, now = () => new Date() }) {
       ${box('Ders yapılmayan günler', `<div>${[...t.breaks].sort((a, b) => a.from.localeCompare(b.from)).map(b => `<div class="item"><span>${esc(b.name)}<br><span class="hint">${esc(fmt(b.from))}${b.to !== b.from ? ' – ' + esc(fmt(b.to)) : ''}${b.after ? `, saat ${esc(b.after)} sonrası` : ''}</span></span><button class="link" data-a="delbrk" data-b="${esc(b.id)}" aria-label="${esc(b.name)} sil">Sil</button></div>`).join('') || '<p class="hint">Eklenmiş gün yok.</p>'}</div><details class="more" id="dv-dbrk"><summary>Gün ekle</summary><form id="dv-brk" novalidate><div class="f"><label for="dv-bn">Adı</label><input id="dv-bn" maxlength="60" autocomplete="off"></div><div class="two f"><label>İlk gün<input type="date" id="dv-bf"></label><label>Son gün<input type="date" id="dv-bt"></label></div><p class="err" id="dv-berr" role="alert"></p><p style="margin-top:14px"><button class="btn ghost">Gün ekle</button></p></form></details>`)}
       ${box('Yeni dönem', `<p class="hint gap">Yeni dönemin tarihlerini seçer, eski dersleri ve kayıtları kaldırırsın.</p><button class="btn ghost" data-a="newterm" id="dv-nt">Yeni döneme geç</button>`)}
       </div><div>
-      ${box('Ders hatırlatması', `<p class="hint gap">Programını alarmlı olarak telefonunun takvimine ekler. Bildirimi takvim gönderir, bu uygulama kapalıyken de gelir.</p>
-        <label class="f" for="dv-when"><span class="lab">Ne zaman hatırlatsın</span><select id="dv-when"><option value="start">Ders başlarken</option><option value="before">Dersten 10 dakika önce</option><option value="end">Ders bitince, işaretlemek için</option></select></label>
-        <p class="gap"><button class="btn" data-a="remind" id="dv-remind">Takvime ekle</button></p><p class="hint">İnen dosyayı açıp takvimine ekle. Programın değişirse eski dersleri takvimden silip yeniden ekle.</p>`)}
-      ${box('Yedek', `<p class="hint gap">Kayıtların yalnız bu cihazda durur. Tarayıcı verisi silinirse geri getirmenin tek yolu yedektir. ${S.backup ? `Son yedek: ${esc(fmt(S.backup, { day: 'numeric', month: 'long', year: 'numeric' }))}.` : 'Henüz yedek almadın.'}</p>
+      ${P ? box('Ders bildirimi', pushBox()) : ''}
+      ${box('Yedek', `<p class="hint gap">Ders ve devamsızlık kayıtların yalnız bu cihazda durur. Tarayıcı verisi silinirse geri getirmenin tek yolu yedektir. ${S.backup ? `Son yedek: ${esc(fmt(S.backup, { day: 'numeric', month: 'long', year: 'numeric' }))}.` : 'Henüz yedek almadın.'}</p>
       <div class="row"><button class="btn" data-a="download" id="dv-dl">Yedeği indir</button><button class="btn ghost" data-a="copyback" id="dv-cb">Yedeği kopyala</button><button class="btn ghost" data-a="pick" id="dv-pick">Dosyadan yükle</button><input type="file" id="dv-file" accept=".json,application/json,text/plain" hidden></div>`)}
       ${fold('dv-dprog', 'Program paylaş', `<p class="hint gap">Aynı şubedeki arkadaşın program kodunu yapıştırıp dersleri tek seferde ekleyebilir. Program kodunda devamsızlığın yer almaz.</p>
       <div class="row"><button class="btn ghost" data-a="copyprog" id="dv-cp">Program kodunu kopyala</button></div>
@@ -217,7 +231,7 @@ export async function mount(root, { store, now = () => new Date() }) {
   const newSlot = () => ({ id: C.uid(), day: C.dow(day) > 4 ? 0 : C.dow(day), start: '09:00', hours: 2, type: 'T' });
 
   // ---- çizim
-  const KEEP = ['dv-bn', 'dv-bf', 'dv-bt', 'dv-imp', 'dv-when']; // yarım kalan girişler yeniden çizimde korunur
+  const KEEP = ['dv-bn', 'dv-bf', 'dv-bt', 'dv-imp']; // yarım kalan girişler yeniden çizimde korunur
   function render() {
     const f = root.contains(document.activeElement) && document.activeElement.id;
     const typed = KEEP.map(k => [k, $('#' + k)?.value]).filter(x => x[1]);
@@ -301,12 +315,28 @@ export async function mount(root, { store, now = () => new Date() }) {
       saveFile(`devamsizlik-yedek-${today()}.json`, 'application/json', C.exportBackup(S));
       commit({ ...S, backup: today() }).then(() => toast('Yedek indirildi'));
     },
-    remind() {
+    pushask() {
       if (!hasData()) return toast('Önce derslerini ekle');
-      const url = location.protocol === 'https:' ? location.href.split(/[?#]/)[0] : '';
-      const r = calendar(S, today(), { when: $('#dv-when').value, url });
-      if (!r.count) return toast('Dönemde kalan ders yok');
-      saveFile('ders-programi.ics', 'text/calendar;charset=utf-8', r.ics); toast('Takvim dosyası indirildi. Açıp takvimine ekle');
+      openDlg('Ders bildirimi', `<p class="ask">Uygulama kapalıyken bildirim gönderebilmek için küçük bir sunucu gerekiyor. Açmadan önce bilmen gerekenler:</p>
+        <ul class="facts"><li><b>Sunucuya giden</b> Bu cihazın bildirim adresi ve hatırlatma saatlerin.</li><li><b>Gitmeyen</b> Adın, ders adların ve devamsızlık kayıtların.</li><li><b>Nerede durur</b> Cloudflare\'in Avrupa Birliği\'ndeki sunucularında. Bildirimi tarayıcının kendi servisi (Google, Apple, Mozilla ya da Microsoft) iletir.</li><li><b>Ne zaman silinir</b> Bildirimi kapatınca ya da dönemin son hatırlatmasından sonra.</li></ul>
+        ${whenBox('dv-pwhen0')}<p class="hint gap">Bildirim gecikebilir ya da gelmeyebilir. Yoklamayı yalnız buna bırakma.</p>
+        <p class="err" id="dv-perr" role="alert"></p><div class="foot stack"><button class="btn red" data-a="pushon" id="dv-pon">Kabul ediyorum, aç</button><button class="btn ghost" data-a="close">Vazgeç</button></div>`);
+    },
+    async pushon(b) {
+      if (b.disabled) return;
+      b.disabled = true; b.textContent = 'Açılıyor'; P.when = $('#dv-pwhen0').value;
+      try {
+        P.state = await push.enable(P.when, plan());
+        if (life.signal.aborted) return;
+        dlg.close(); render(); toast(P.state === 'on' ? 'Bildirimler açıldı. Birazdan bir deneme bildirimi gelecek' : 'Bildirim izni verilmedi');
+      } catch (x) {
+        console.error(x); if (life.signal.aborted || !b.isConnected) return;
+        b.disabled = false; b.textContent = 'Yeniden dene'; $('#dv-perr').textContent = 'Bildirim açılamadı. İnternet bağlantını denetleyip yeniden dene.';
+      }
+    },
+    async pushoff() {
+      clearTimeout(syncT); P.state = 'off'; render();
+      try { await push.disable(); toast('Bildirimler kapatıldı'); } catch { toast('Bildirimler kapatıldı. Sunucudaki kayıt ilk gönderim denemesinde silinecek'); }
     },
     pick() { $('#dv-file').click(); },
     import() { loadCode($('#dv-imp').value); },
@@ -356,6 +386,7 @@ export async function mount(root, { store, now = () => new Date() }) {
     e.target.dataset.prev = e.target.value;
   }, on);
   root.addEventListener('change', async e => {
+    if (e.target.id === 'dv-pwhen') { P.when = e.target.value; syncSoon(0); return toast('Hatırlatma zamanı değişti'); }
     if (e.target.id === 'dv-file') {
       const f = e.target.files[0]; e.target.value = '';
       if (f) loadCode(f.size > 2e6 ? '' : await f.text());
@@ -376,5 +407,6 @@ export async function mount(root, { store, now = () => new Date() }) {
   // Başka sekmede kaydedileni al, yoksa buradaki ilk işlem onu ezer.
   unwatch = store.watch?.(raw => { S = C.clean(raw); undo = null; toastEl.hidden = true; render(); if (dlg.open && openId) detail(); });
   render();
+  if (push) push.status().then(p => { if (life.signal.aborted) return; P = p; if (view === 'donem') render(); syncSoon(0); }, () => {});
   return { unmount };
 }
