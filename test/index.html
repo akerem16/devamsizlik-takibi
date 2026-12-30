@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="tr">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Testler</title>
+<link rel="stylesheet" href="../style.css">
+<style>body{font:15px/1.5 system-ui;margin:16px}.bad{color:#c00}</style>
+<script type="importmap">{"imports":{"node:test":"./shim-test.js","node:assert/strict":"./shim-assert.js"}}</script>
+<h1 id="sum">Çalışıyor</h1><ol id="out"></ol><div id="root"></div>
+<script type="module">
+import './core.test.mjs';
+import './calendar.test.mjs';
+import './ui.test.js';
+import { run } from './shim-test.js';
+const res = await run(), bad = res.filter(r => !r.ok);
+document.getElementById('sum').textContent = `${res.length - bad.length} / ${res.length} geçti`;
+document.getElementById('out').innerHTML = res.map(() => '<li></li>').join('');
+[...document.querySelectorAll('#out li')].forEach((li, i) => { li.textContent = res[i].name + (res[i].ok ? '' : ': ' + res[i].error); li.className = res[i].ok ? '' : 'bad'; });
+</script>
+</html>
