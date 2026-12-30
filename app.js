@@ -82,7 +82,7 @@ export async function mount(root, { store, now = () => new Date() }) {
     const mon = C.monday(day), list = C.daySessions(S, day), brk = C.breakOn(S, day), t = today();
     const strip = C.DAYS.map((n, i) => {
       const d = C.add(mon, i), s = C.daySessions(S, d);
-      const cls = [s.some(x => x.miss) ? 'hit' : s.length && !C.breakOn(S, d) ? 'has' : '', d === t ? 'today' : ''].join(' ');
+      const cls = [s.some(x => x.miss) ? 'hit' : s.some(x => !x.brk) ? 'has' : '', d === t ? 'today' : ''].join(' ');
       return `<button id="dv-d${i}" class="${cls}" data-a="day" data-d="${d}" aria-pressed="${d === day}" aria-label="${esc(fmt(d, LONG))}${s.length ? `, ${s.length} ders` : ''}">${n}<b>${C.parse(d).getDate()}</b><i></i></button>`;
     }).join('');
     const body = !S.courses.length
@@ -91,14 +91,15 @@ export async function mount(root, { store, now = () => new Date() }) {
       : !C.inTerm(S, day) ? '<p class="sub">Bu gün dönemin dışında kalıyor. Tarihleri Ayarlar bölümünden değiştirebilirsin.</p>'
       : brk ? `<p class="sub">${esc(brk.name)}. ${S.term.deduct ? 'Bu günün dersleri hesaba katılmıyor.' : 'Bu gün ders yok.'}${C.missesIn(S, day, day).length ? ' Bu güne ait devamsızlık kaydın sayılmaya devam ediyor, ders sayfasından silebilirsin.' : ''}</p>`
       : !list.length ? '<p class="sub">Bu gün için programında ders yok.</p>'
-      : `<p class="sub">${list.length} ders, ${list.reduce((n, x) => n + (x.off ? 0 : x.signs), 0)} imza. İşaretlemediğin derse gitmiş sayılırsın.</p><div class="cards">${list.map(sessRow).join('')}</div>`
-        + (list.length > 1 && list.some(x => !x.off && !x.miss) ? '<button class="btn ghost wide" id="dv-all" data-a="allmiss">Bu gün hiçbir derse gitmedim</button>' : '');
+      : `<p class="sub">${list.length} ders, ${list.reduce((n, x) => n + (x.off || x.brk ? 0 : x.signs), 0)} imza. İşaretlemediğin derse gitmiş sayılırsın.</p><div class="cards">${list.map(sessRow).join('')}</div>`
+        + (list.length > 1 && list.some(x => !x.off && !x.miss && !x.brk) ? '<button class="btn ghost wide" id="dv-all" data-a="allmiss">Bu gün hiçbir derse gitmedim</button>' : '');
     return `<section class="view"><div class="week"><button class="nav" id="dv-prev" data-a="day" data-d="${C.add(day, -7)}" aria-label="Önceki hafta">‹</button>${strip}<button class="nav" id="dv-next" data-a="day" data-d="${C.add(day, 7)}" aria-label="Sonraki hafta">›</button></div>
       <div class="head"><h2>${esc(fmt(day, LONG))}</h2>${day !== t ? `<button class="link" id="dv-today" data-a="day" data-d="${t}">Bugüne dön</button>` : ''}</div>${body}</section>`;
   }
   function sessRow(x, i) {
     const s = C.status(x.course, S, today()).find(y => y.type === x.slot.type), h = x.signs;
     const k = `data-c="${esc(x.course.id)}" data-s="${esc(x.slot.id)}"`;
+    if (x.brk && !x.miss) return `<article class="card sess dim"><div class="line"><time>${x.slot.start}</time><div class="grow"><h3>${esc(x.course.name)}</h3><p class="meta">${esc(x.brk.name)}. Bu ders yapılmıyor.</p></div></div></article>`;
     const went = !x.miss && !x.off && x.date <= today();
     const seg = (id, a, on, label, cls = '') => `<button class="${cls}" id="dv-${id}${i}" data-a="${a}" ${k} aria-pressed="${on}">${label}</button>`;
     return `<article class="card sess ${x.off ? 'dim' : ''}"><div class="line"><time>${x.slot.start}</time><div class="grow"><h3>${esc(x.course.name)}</h3><p class="meta">${C.TYPES[x.slot.type]}${x.clash ? '. <b>Başka dersle çakışıyor</b>' : ''}</p>${tag(s)}</div>${x.off ? '' : `<button class="link signs" id="dv-n${i}" data-a="signs" ${k} aria-label="${esc(x.course.name)}, ${h} imza, değiştir">${h} imza</button>`}</div>
@@ -137,7 +138,7 @@ export async function mount(root, { store, now = () => new Date() }) {
       '<button class="btn red" id="dv-go" data-a="step" data-n="2">Başla</button><button class="btn ghost" id="dv-code" data-a="code">Program kodum ya da yedeğim var</button>');
     if (step === 2) {
       const open = C.TERMS.filter(t => t.end >= today()), list = open.length ? open : C.TERMS.slice(-1);
-      return page('Hangi dönem?', 'NÖHÜ takvimine göre hazır. Tarihleri sonra Ayarlar bölümünden değiştirebilirsin.',
+      return page('Hangi dönem?', 'Tarihler ve tatiller NÖHÜ akademik takviminden. Lisansüstündeysen bitiş tarihini sonra Ayarlar bölümünden değiştir.',
         `<div class="cards">${list.map(t => `<button class="card pickrow" id="dv-p-${t.id}" data-a="preset" data-t="${t.id}" aria-pressed="${S.term.start === t.start}"><b>${esc(t.name)}</b><span class="hint">${esc(fmt(t.start))} – ${esc(fmt(t.end))}</span></button>`).join('')}</div>`,
         `<button class="btn red" id="dv-go" data-a="step" data-n="3">Devam</button>${back(1)}`);
     }
@@ -152,11 +153,11 @@ export async function mount(root, { store, now = () => new Date() }) {
     const box = (title, html) => `<div class="card sec"><h3>${title}</h3>${html}</div>`;
     const fold = (id, title, html) => `<details class="card sec" id="${id}"><summary>${title}</summary>${html}</details>`;
     return `<section class="view"><div class="head"><h2>Ayarlar</h2></div><div class="panels"><div>
-      ${box('Dönem', `<p class="hint gap">Hazır değerler NÖHÜ takvimine göre. Kendi okuluna göre değiştirebilirsin.</p><form id="dv-term" novalidate><div class="two f"><label>Dersler başlıyor<input type="date" id="dv-start" value="${t.start}"></label><label>Dersler bitiyor<input type="date" id="dv-end" value="${t.end}"></label>
+      ${box('Dönem', `<p class="hint gap">Hazır tarihler ön lisans ve lisans için. Lisansüstünde dersler güzde 3 Ocak, baharda 13 Haziran günü bitiyor.</p><form id="dv-term" novalidate><div class="two f"><label>Dersler başlıyor<input type="date" id="dv-start" value="${t.start}"></label><label>Dersler bitiyor<input type="date" id="dv-end" value="${t.end}"></label>
       <label>Teorik hak (%)<input type="number" inputmode="numeric" id="dv-pt" min="0" max="100" value="${t.pctT}"></label><label>Uygulama hak (%)<input type="number" inputmode="numeric" id="dv-pu" min="0" max="100" value="${t.pctU}"></label></div>
       <label class="check"><input type="checkbox" id="dv-ded" ${t.deduct ? 'checked' : ''}><span>Tatil ve yapılmayan dersleri toplamdan düş<br><span class="hint">Açıkken hakkın daha az çıkar, yani temkinli taraf budur.</span></span></label>
       <p class="err" id="dv-terr" role="alert"></p></form>`)}
-      ${box('Ders yapılmayan günler', `<div>${[...t.breaks].sort((a, b) => a.from.localeCompare(b.from)).map(b => `<div class="item"><span>${esc(b.name)}<br><span class="hint">${esc(fmt(b.from))}${b.to !== b.from ? ' – ' + esc(fmt(b.to)) : ''}</span></span><button class="link" data-a="delbrk" data-b="${esc(b.id)}" aria-label="${esc(b.name)} sil">Sil</button></div>`).join('') || '<p class="hint">Eklenmiş gün yok.</p>'}</div><details class="more" id="dv-dbrk"><summary>Gün ekle</summary><form id="dv-brk" novalidate><div class="f"><label for="dv-bn">Adı</label><input id="dv-bn" maxlength="60" autocomplete="off"></div><div class="two f"><label>İlk gün<input type="date" id="dv-bf"></label><label>Son gün<input type="date" id="dv-bt"></label></div><p class="err" id="dv-berr" role="alert"></p><p style="margin-top:14px"><button class="btn ghost">Gün ekle</button></p></form></details>`)}
+      ${box('Ders yapılmayan günler', `<div>${[...t.breaks].sort((a, b) => a.from.localeCompare(b.from)).map(b => `<div class="item"><span>${esc(b.name)}<br><span class="hint">${esc(fmt(b.from))}${b.to !== b.from ? ' – ' + esc(fmt(b.to)) : ''}${b.after ? `, saat ${esc(b.after)} sonrası` : ''}</span></span><button class="link" data-a="delbrk" data-b="${esc(b.id)}" aria-label="${esc(b.name)} sil">Sil</button></div>`).join('') || '<p class="hint">Eklenmiş gün yok.</p>'}</div><details class="more" id="dv-dbrk"><summary>Gün ekle</summary><form id="dv-brk" novalidate><div class="f"><label for="dv-bn">Adı</label><input id="dv-bn" maxlength="60" autocomplete="off"></div><div class="two f"><label>İlk gün<input type="date" id="dv-bf"></label><label>Son gün<input type="date" id="dv-bt"></label></div><p class="err" id="dv-berr" role="alert"></p><p style="margin-top:14px"><button class="btn ghost">Gün ekle</button></p></form></details>`)}
       ${box('Yeni dönem', `<p class="hint gap">Yeni dönemin tarihlerini seçer, eski dersleri ve kayıtları kaldırırsın.</p><button class="btn ghost" data-a="newterm" id="dv-nt">Yeni döneme geç</button>`)}
       </div><div>
       ${box('Ders hatırlatması', `<p class="hint gap">Programını alarmlı olarak telefonunun takvimine ekler. Bildirimi takvim gönderir, bu uygulama kapalıyken de gelir.</p>
@@ -279,7 +280,7 @@ export async function mount(root, { store, now = () => new Date() }) {
       readForm();
       ask(`${name} silinsin mi?`, n ? `Ders ve ${n} kaydı silinecek.` : 'Ders programından kaldırılacak.', [['Dersi sil', () => { dlg.close(); commit({ ...S, courses: S.courses.filter(c => c.id !== id), marks: S.marks.filter(m => m.c !== id) }, `${name} silindi`); }, 'red']], () => form());
     },
-    allmiss() { commit(C.daySessions(S, day).filter(x => !x.off).reduce((s, x) => C.setMark(s, x.course, x.slot, day, { miss: x.signs }), S), 'Bütün gün işlendi'); },
+    allmiss() { commit(C.daySessions(S, day).filter(x => !x.off && !x.brk).reduce((s, x) => C.setMark(s, x.course, x.slot, day, { miss: x.signs }), S), 'Bütün gün işlendi'); },
     signs(e) {
       const [c, s] = target(e), usual = C.signsOf(s), cur = C.signsOn(S, c, s, day);
       openDlg('Kaç imza atılıyor?', `<p class="ask">${esc(c.name)}, ${esc(fmt(day, LONG))}. Yalnız bu gün için değişir, normalde ${usual} imza.</p><div class="pick">${Array.from({ length: Math.max(6, usual, cur) }, (_, i) => `<button data-a="setsigns" data-c="${esc(c.id)}" data-s="${esc(s.id)}" data-n="${i + 1}" aria-pressed="${i + 1 === cur}">${i + 1}</button>`).join('')}</div>`);
@@ -294,8 +295,8 @@ export async function mount(root, { store, now = () => new Date() }) {
     editc(e) { openId = e.dataset.c; act.edit(); },
     code() { openDlg('Kod ya da yedek yükle', codeBox()); },
     finish() { view = 'bugun'; day = today(); commit({ ...S, ready: true }); scrollTo(0, 0); },
-    copyprog() { copy(C.exportProgram(S), 'Program kodu kopyalandı'); },
-    copyback() { copy(C.exportBackup(S), 'Yedek kopyalandı. Kendine mesaj ya da not olarak sakla'); },
+    copyprog() { copy(C.pack(C.exportProgram(S)), 'Program kodu kopyalandı'); },
+    copyback() { copy(C.pack(C.exportBackup(S)), 'Yedek kopyalandı. Kendine mesaj ya da not olarak sakla'); },
     download() {
       saveFile(`devamsizlik-yedek-${today()}.json`, 'application/json', C.exportBackup(S));
       commit({ ...S, backup: today() }).then(() => toast('Yedek indirildi'));

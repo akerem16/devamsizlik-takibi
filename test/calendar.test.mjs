@@ -11,7 +11,7 @@ test('takvim: haftalık ders, alarm ve tatiller', () => {
   const r = calendar(mk(), '2026-10-01', { stamp }), t = plain(r.ics);
   assert.equal(r.count, 1);
   assert.ok(t.includes('DTSTART;TZID=Europe/Istanbul:20261001T133000')); assert.ok(t.includes('DTEND;TZID=Europe/Istanbul:20261001T163000'));
-  assert.ok(t.includes('RRULE:FREQ=WEEKLY;BYDAY=TH;UNTIL=20270103T205959Z'));
+  assert.ok(t.includes('RRULE:FREQ=WEEKLY;BYDAY=TH;UNTIL=20261231T205959Z'));
   assert.ok(t.includes('EXDATE;TZID=Europe/Istanbul:20261029T133000,20261112T133000\r\n')); // bayram ve ara sınav
   assert.ok(t.includes('SUMMARY:Fizik\\; I\\, A')); assert.ok(t.includes('TRIGGER:PT0S'));
 });

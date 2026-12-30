@@ -172,3 +172,20 @@ test('eski sürümün örnek dersleri açılışta kaldırılır, gerçek kayıt
   assert.equal(r.courses.length, 0); assert.equal(r.marks.length, 0); assert.equal(r.ready, false);
   assert.equal(C.clean({ ...old, sample: false }).ready, true);
 });
+test('arifede yalnız 13.00 ve sonrası düşer', () => {
+  const s = mk({}, [{ id: 'a', day: 2, start: '10:00', hours: 2, type: 'T' }, { id: 'b', day: 2, start: '13:00', hours: 2, type: 'T' }]);
+  assert.deepEqual(C.daySessions(s, '2026-10-28').map(x => !!x.brk), [false, true]); assert.ok(!C.breakOn(s, '2026-10-28')); assert.ok(C.breakOn(s, '2026-10-29'));
+  assert.deepEqual(C.clean(s).term, s.term);
+});
+test('eski hazır dönem resmi takvime çevrilir, değiştirilmiş olan kalır', () => {
+  const old = mk(); old.term = { ...old.term, pctT: 25, end: '2027-01-03', breaks: [['2026-10-29'], ['2026-11-07', '2026-11-15'], ['2027-01-01']].map(([from, to = from], i) => ({ id: 'b' + (i + 1), name: 'x', from, to })) };
+  const r = C.clean(old); assert.equal(r.term.end, '2026-12-31'); assert.equal(r.term.pctT, 25); assert.equal(r.term.breaks[0].after, '13:00');
+  const own = { ...old, term: { ...old.term, breaks: old.term.breaks.slice(0, 2) } }; assert.equal(C.clean(own).term.end, '2027-01-03');
+  const spring = { ...old, term: { ...old.term, start: '2027-02-15', end: '2027-06-13', breaks: ['2027-03-09/2027-03-11', '2027-04-10/2027-04-18', '2027-04-23/2027-04-23', '2027-05-01/2027-05-01', '2027-05-16/2027-05-19'].map((x, i) => ({ id: 'b' + i, name: 'x', from: x.slice(0, 10), to: x.slice(11) })) } };
+  assert.equal(C.clean(spring).term.end, '2027-06-11');
+});
+test('kopyalanan kod düz metin değildir, boşluk girse de okunur', () => {
+  const s = sampleState(), code = C.pack(C.exportBackup(s)); assert.ok(/^DV1-[\w-]+$/.test(code));
+  assert.deepEqual(C.readCode(C.emptyState(), code.slice(0, 50) + '\n' + code.slice(50)).state, s);
+  assert.throws(() => C.readCode(C.emptyState(), code.slice(0, 90)), /Kod okunamadı/);
+});

@@ -1,6 +1,6 @@
 # Devam dokümanı
 
-Son güncelleme: 30 Aralık 2026. Sürüm: 0.6.0.
+Son güncelleme: 30 Aralık 2026. Sürüm: 0.7.0.
 
 Projenin bugünkü halini, kuralların nereden geldiğini ve bundan sonra ne yapılacağını anlatır. Kodla bu doküman çelişirse kod geçerlidir, dokümanı düzelt.
 
@@ -93,14 +93,14 @@ kalan  = hak − (önceden eksik + işaretlenen eksik imzalar)
 
 ### 3.4 Dönem varsayılanları
 
-`core.js` içindeki `TERMS` listesinde. 2026-2027 güz: 21 Eylül 2026 – 3 Ocak 2027, ara sınavlar 7–15 Kasım, 29 Ekim ve 1 Ocak tatil.
+`core.js` içindeki `TERMS` listesinde. Kaynak: Senato kararı 2026/73, [2026-2027 akademik takvimi](https://static.ohu.edu.tr/uniweb/media/portallar/oidb//sayfalar/2974/3lto31gb.pdf), 30 Aralık 2026'da karşılaştırıldı.
 
-- Başlangıç tarihi [Öğrenci İşleri duyurusundan](https://www.ohu.edu.tr/oidb/manset/47506).
-- Ara sınav tarihleri ve finallerin 4 Ocak'ta başlaması [yerel haberden](https://nigdeanadoluhaber.com.tr/nigde-omer-halisdemir-universitesinde-egitim-basladi).
-- 3 Ocak bitişi final başlangıcından çıkarıldı.
-- 28 Ekim öğleden sonrası ve idari izinler ekli değil, kullanıcı ekler.
-- Bahar: 15 Şubat – 13 Haziran 2027, ara sınavlar 10–18 Nisan. Aynı haberden, bitiş final başlangıcından (14 Haziran) çıkarıldı. Resmi takvim: [2026-2027 akademik takvimi](https://static.ohu.edu.tr/uniweb/media/portallar/oidb//sayfalar/2974/3lto31gb.pdf), henüz karşılaştırılmadı.
-- Dini bayramlar [haber kaynağından](https://www.cnnturk.com/turkiye/2027-resmi-tatiller-takvimi-dini-bayramlar-resmi-tatil-gunler-ne-zaman-2027-ramazan-ve-kurban-bayrami-tarihleri-3447415): Ramazan 9–11 Mart, Kurban 16–19 Mayıs 2027. Yarım günlük arifeler ekli değil.
+- Güz: 21 Eylül – 31 Aralık 2026, ara sınavlar 7–15 Kasım. Bahar: 15 Şubat – 11 Haziran 2027, ara sınavlar 10–18 Nisan.
+- Lisansüstünde bitiş 3 Ocak ve 13 Haziran. Kullanıcı Ayarlar'dan değiştirir.
+- Akademik takvimde resmi tatil yok, onlar 2429 sayılı Kanun'a göre eklendi. Dini bayramlar [haber kaynağından](https://www.cnnturk.com/turkiye/2027-resmi-tatiller-takvimi-dini-bayramlar-resmi-tatil-gunler-ne-zaman-2027-ramazan-ve-kurban-bayrami-tarihleri-3447415): Ramazan 9–11 Mart, Kurban 16–19 Mayıs.
+- Yarım günler (28 Ekim, 8 Mart, 15 Mayıs): `after: '13:00'`, 13.00 ve sonrasında başlayan dersler düşer.
+- Mazeret sınavı haftalarında ders sürer, tatil sayılmaz. İdari izinleri kullanıcı ekler.
+- Eski hazır değerleri hiç değiştirmemiş kullanıcı açılışta yeni tarihlere geçer (`upgrade`).
 - Yeni dönem eklemek için `TERMS` listesine bir satır yeterli.
 
 ## 4. Veri modeli

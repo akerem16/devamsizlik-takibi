@@ -13,15 +13,27 @@ export const diff = (a, b) => Math.round((parse(b) - parse(a)) / 864e5);
 export const weekNo = (state, date) => Math.floor(diff(monday(state.term.start), date) / 7) + 1;
 
 // NÖHÜ dönemleri. Hepsi uygulamadan değiştirilebilir, kaynaklar DEVAM.md 3.4'te.
-const gun = (name, from, to = from) => ({ name, from, to });
+// Tatilde after varsa o gün yalnız o saatten sonra başlayan dersler düşer.
+const gun = (name, from, to = from, after) => ({ name, from, to, ...(after && { after }) });
 export const TERMS = [
-  { id: 'guz-2026', name: '2026-2027 güz', start: '2026-09-21', end: '2027-01-03', breaks: [
-    gun('Cumhuriyet Bayramı', '2026-10-29'), gun('Ara sınavlar', '2026-11-07', '2026-11-15'), gun('Yılbaşı', '2027-01-01')] },
-  { id: 'bahar-2027', name: '2026-2027 bahar', start: '2027-02-15', end: '2027-06-13', breaks: [
-    gun('Ramazan Bayramı', '2027-03-09', '2027-03-11'), gun('Ara sınavlar', '2027-04-10', '2027-04-18'),
-    gun('Ulusal Egemenlik ve Çocuk Bayramı', '2027-04-23'), gun('Emek ve Dayanışma Günü', '2027-05-01'),
+  { id: 'guz-2026', name: '2026-2027 güz', start: '2026-09-21', end: '2026-12-31', breaks: [
+    gun('Cumhuriyet Bayramı arifesi', '2026-10-28', '2026-10-28', '13:00'), gun('Cumhuriyet Bayramı', '2026-10-29'),
+    gun('Ara sınavlar', '2026-11-07', '2026-11-15')] },
+  { id: 'bahar-2027', name: '2026-2027 bahar', start: '2027-02-15', end: '2027-06-11', breaks: [
+    gun('Ramazan Bayramı arifesi', '2027-03-08', '2027-03-08', '13:00'), gun('Ramazan Bayramı', '2027-03-09', '2027-03-11'),
+    gun('Ara sınavlar', '2027-04-10', '2027-04-18'), gun('Ulusal Egemenlik ve Çocuk Bayramı', '2027-04-23'),
+    gun('Emek ve Dayanışma Günü', '2027-05-01'), gun('Kurban Bayramı arifesi', '2027-05-15', '2027-05-15', '13:00'),
     gun('Kurban Bayramı ve 19 Mayıs', '2027-05-16', '2027-05-19')] },
 ];
+// 0.6.0 ve öncesinin hazır değerleri. Hiç değiştirilmemişse açılışta resmi takvime çevrilir.
+const OLD = {
+  '2026-09-21 2027-01-03 2026-10-29/2026-10-29 2026-11-07/2026-11-15 2027-01-01/2027-01-01': TERMS[0],
+  '2027-02-15 2027-06-13 2027-03-09/2027-03-11 2027-04-10/2027-04-18 2027-04-23/2027-04-23 2027-05-01/2027-05-01 2027-05-16/2027-05-19': TERMS[1],
+};
+const upgrade = state => {
+  const { start, end, breaks } = state.term, t = OLD[[start, end, ...breaks.map(b => `${b.from}/${b.to}`)].join(' ')];
+  return t && !state.marks.some(m => m.d > t.end) ? { ...state, term: applyTerm(state.term, t) } : state;
+};
 /** Bugünü kapsayan ya da sıradaki dönem, hepsi geçmişse sonuncusu. */
 export const termFor = date => TERMS.find(t => date <= t.end) || TERMS.at(-1);
 /** Hazır dönemin tarihlerini uygular, yüzde ve hesap tercihleri kalır. */
@@ -38,7 +50,8 @@ export const emptyState = (preset = TERMS[0]) => ({
   marks: [],
 });
 
-export const breakOn = (state, date) => state.term.breaks.find(b => date >= b.from && date <= b.to);
+/** O günün tatili. start verilmezse yalnız tam gün tatillere bakar. */
+export const breakOn = (state, date, start) => state.term.breaks.find(b => date >= b.from && date <= b.to && (!b.after || (start && start >= b.after)));
 export const inTerm = (state, date) => date >= state.term.start && date <= state.term.end;
 export const findMark = (state, c, s, d) => state.marks.find(m => m.c === c && m.s === s && m.d === d);
 
@@ -55,7 +68,7 @@ export const signsOn = (state, course, slot, date) => findMark(state, course.id,
 /** Tek oturum. signs ve miss imza sayısıdır, slot.hours ders saatidir. */
 const session = (state, course, slot, date) => {
   const mark = findMark(state, course.id, slot.id, date);
-  return { course, slot, date, brk: breakOn(state, date), off: !!mark?.off, miss: mark?.miss || 0, signs: mark?.n ?? signsOf(slot) };
+  return { course, slot, date, brk: breakOn(state, date, slot.start), off: !!mark?.off, miss: mark?.miss || 0, signs: mark?.n ?? signsOf(slot) };
 };
 
 /** Bir dersin dönem boyunca düşen bütün oturumları. */
@@ -221,14 +234,14 @@ export function clean(raw) {
   if (raw?.sample) raw = { ...raw, courses: [], marks: [] }; // eski sürümün örnek dersleri
   const courses = arr(raw?.courses).slice(0, MAX_COURSES).map(cleanCourse);
   const ok = isDate(t.start) && isDate(t.end) && t.start <= t.end && diff(t.start, t.end) <= 400;
-  return {
+  return upgrade({
     v: 1, ready: raw?.ready ?? courses.length > 0, backup: isDate(raw?.backup) ? raw.backup : null,
     term: {
       start: ok ? t.start : def.term.start, end: ok ? t.end : def.term.end,
       pctT: int(t.pctT, 0, 100, 30), pctU: int(t.pctU, 0, 100, 20), deduct: t.deduct !== false,
       breaks: Array.isArray(t.breaks)
         ? t.breaks.filter(b => isDate(b?.from) && isDate(b?.to) && b.from <= b.to).slice(0, 60)
-          .map(b => ({ id: id(b.id), name: text(b.name, 60) || 'Tatil', from: b.from, to: b.to }))
+          .map(b => ({ id: id(b.id), name: text(b.name, 60) || 'Tatil', from: b.from, to: b.to, ...(/^([01]\d|2[0-3]):[0-5]\d$/.test(b.after) && { after: b.after }) }))
         : def.term.breaks,
     },
     courses,
@@ -236,7 +249,7 @@ export function clean(raw) {
       c: String(m.c), s: String(m.s), d: m.d, t: m.t === 'U' ? 'U' : 'T',
       ...(m.off ? { off: true } : cleanMiss(m)),
     })).filter(m => m.off || m.miss || m.n),
-  };
+  });
 }
 
 /** Yalnız ders programı: kişisel devamsızlık bilgisi içermez. */
@@ -249,8 +262,14 @@ export const exportBackup = state => JSON.stringify({ kind: 'backup', ...state }
 const nameKey = s => s.trim().replace(/\s+/g, ' ').toLocaleLowerCase('tr');
 
 /** Yapıştırılan kodu çözer, durumu değiştirmez: { kind, courses, dups } ya da { kind, state } */
+/** Kopyalanan kod: tek parça, mesajda bozulmayan metin. Şifreleme değildir. */
+export const pack = json => 'DV1-' + btoa(Array.from(new TextEncoder().encode(json), b => String.fromCharCode(b)).join('')).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const unpack = str => {
+  const s = String(str).trim(); if (!s.startsWith('DV1-')) return s; // eski kod ve dosya düz JSON
+  return new TextDecoder('utf-8', { fatal: true }).decode(Uint8Array.from(atob(s.slice(4).replace(/\s/g, '').replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0)));
+};
 export function readCode(state, str) {
-  let o; try { o = JSON.parse(str); } catch { throw new Error('Kod okunamadı. Kopyalanan metnin tamamını yapıştır.'); }
+  let o; try { o = JSON.parse(unpack(str)); } catch { throw new Error('Kod okunamadı. Kopyalanan metnin tamamını yapıştır.'); }
   if (o?.kind === 'program' && Array.isArray(o.courses)) {
     const courses = o.courses.map(c => cleanCourse({
       ...c, id: uid(), priorT: 0, priorU: 0, exempt: false,

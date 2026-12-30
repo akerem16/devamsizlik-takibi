@@ -31,7 +31,7 @@ export function calendar(state, today, { when = 'start', url = '', stamp = new D
   for (const c of state.courses) for (const s of liveSlots(c)) {
     const all = [];
     for (let d = from; d <= end; d = add(d, 1)) if (slotOn(s, d)) all.push(d);
-    const held = d => !breakOn(state, d) && !findMark(state, c.id, s.id, d)?.off;
+    const held = d => !breakOn(state, d, s.start) && !findMark(state, c.id, s.id, d)?.off;
     const first = all.findIndex(held);
     if (first < 0) continue;
     const [h, m] = s.start.split(':').map(Number), begin = h * 60 + m, days = all.slice(first), skip = days.filter(d => !held(d));
