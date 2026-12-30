@@ -1,10 +1,10 @@
 # Devam dokümanı
 
-Son güncelleme: 30 Aralık 2026. Sürüm: 0.4.0.
+Son güncelleme: 30 Aralık 2026. Sürüm: 0.5.0.
 
 Projenin bugünkü halini, kuralların nereden geldiğini ve bundan sonra ne yapılacağını anlatır. Kodla bu doküman çelişirse kod geçerlidir, dokümanı düzelt.
 
-İçindekiler: [1 Amaç](#1-amaç-ve-kapsam) · [2 Durum](#2-bugünkü-durum) · [3 İş kuralları](#3-iş-kuralları) · [4 Veri modeli](#4-veri-modeli) · [5 Mimari](#5-mimari) · [6 Tasarım](#6-tasarım) · [7 Bilinen eksikler](#7-bilinen-eksikler) · [8 Yol haritası](#8-yol-haritası) · [9 Kulüp uygulaması](#9-kulüp-uygulaması) · [10 Açık kararlar](#10-açık-kararlar) · [11 İlk oturum](#11-claude-code-ile-ilk-oturum)
+İçindekiler: [1 Amaç](#1-amaç-ve-kapsam) · [2 Durum](#2-bugünkü-durum) · [3 İş kuralları](#3-iş-kuralları) · [4 Veri modeli](#4-veri-modeli) · [5 Mimari](#5-mimari) · [6 Tasarım](#6-tasarım) · [7 Bilinen eksikler](#7-bilinen-eksikler) · [8 Yol haritası](#8-yol-haritası) · [9 Kulüp uygulaması](#9-kulüp-uygulaması) · [10 Açık kararlar](#10-açık-kararlar)
 
 ---
 
@@ -36,7 +36,7 @@ Projenin bugünkü halini, kuralların nereden geldiğini ve bundan sonra ne yap
 - Çakışan ders uyarısı, örnek veri, açık sekmeler arası eşitleme
 - PWA: kurulabilir, çevrimdışı açılır, yeni sürümü haber verir
 
-Henüz yapılmayanlar: git deposu, gerçek alan adında yayın, gerçek telefonda kurulum denemesi, gerçek kullanıcı denemesi.
+Henüz yapılmayanlar: `devamsizlik.nohusiber.com` adresinde yayın, gerçek telefonda kurulum denemesi, gerçek kullanıcı denemesi. Kod: [akerem16/devamsizlik-takibi](https://github.com/akerem16/devamsizlik-takibi).
 
 Testler: `test/core.test.mjs` 31 hesap testi, `test/calendar.test.mjs` 4 takvim testi, `test/ui.test.js` 19 arayüz akışı. Hepsi bir sunucu üzerinden `test/index.html` açılarak çalışır, Node gerekmez. Arayüz dışındakiler Node varsa `npm test` ile de çalışır.
 
@@ -98,7 +98,7 @@ kalan  = hak − (önceden eksik + işaretlenen eksik imzalar)
 - Ara sınav tarihleri ve finallerin 4 Ocak'ta başlaması [yerel haberden](https://nigdeanadoluhaber.com.tr/nigde-omer-halisdemir-universitesinde-egitim-basladi).
 - 3 Ocak bitişi final başlangıcından çıkarıldı.
 - 28 Ekim öğleden sonrası ve idari izinler ekli değil, kullanıcı ekler.
-- Bahar: 15 Şubat – 13 Haziran 2027, ara sınavlar 10–18 Nisan. Aynı haberden, bitiş final başlangıcından (14 Haziran) çıkarıldı. Okulun resmi takviminden teyit edilmeli.
+- Bahar: 15 Şubat – 13 Haziran 2027, ara sınavlar 10–18 Nisan. Aynı haberden, bitiş final başlangıcından (14 Haziran) çıkarıldı. Resmi takvim: [2026-2027 akademik takvimi](https://static.ohu.edu.tr/uniweb/media/portallar/oidb//sayfalar/2974/3lto31gb.pdf), henüz karşılaştırılmadı.
 - Dini bayramlar [haber kaynağından](https://www.cnnturk.com/turkiye/2027-resmi-tatiller-takvimi-dini-bayramlar-resmi-tatil-gunler-ne-zaman-2027-ramazan-ve-kurban-bayrami-tarihleri-3447415): Ramazan 9–11 Mart, Kurban 16–19 Mayıs 2027. Yarım günlük arifeler ekli değil.
 - Yeni dönem eklemek için `TERMS` listesine bir satır yeterli.
 
@@ -209,11 +209,17 @@ Metinler kısa ve doğrudan. Uyarılar ne olacağını söyler ("Bir hafta kaç�
 
 Sıra önemli: yayın ve gerçek kullanım, yeni özellikten önce gelir.
 
-### M0. Depo ve yayın
+### M0. Yayın
 
-- Git deposu aç, ilk commit
-- Netlify ya da Cloudflare Pages'e yayınla
-- Android'de kur, uçak modunda aç
+Cloudflare'de `devamsizlik` adlı Worker depoya bağlı. `main` dalına gönderilen her commit kendiliğinden yayınlanır.
+
+- Build command boş, Deploy command `npx wrangler deploy`, Root directory `/`, Production branch `main`.
+- `wrangler.jsonc` yayını tanımlar, `name` Worker adıyla aynı kalmalı. `.assetsignore` siteye çıkmayacak dosyaları listeler.
+- Derleme "build token has been deleted or rolled" derse: Settings > Builds > API token > Create new token, sonra Retry build.
+- Adres: Domains bölümünden `devamsizlik.nohusiber.com` özel alan adı olarak eklenir.
+- `*.workers.dev` adresini kimseyle paylaşma, orada girilen kayıt asıl adrese taşınmaz.
+
+Yayından sonra: adres açılıyor mu, `/index.html` ana sayfaya yönleniyor mu, güvenlik başlıkları geliyor mu, Android ve iPhone'da kurulum, uçak modunda açılış, yedek ve takvim dosyası.
 
 **Kabul:** HTTPS adresinden ana ekrana kuruluyor, çevrimdışı açılıyor, uygulama kapanıp açılınca kayıt duruyor.
 
@@ -291,26 +297,11 @@ Kontenjan kontrolü veritabanında tek işlem içinde yapılır. Aynı anda gele
 | # | Karar | Seçenekler | Öneri |
 | --- | --- | --- | --- |
 | K1 | Devamsızlık modülü kimlere açık | Yalnız üyeler / herkese açık, etkinlik ve duyurular üyelere | Herkese açık. İlk düşünce üyelere özeldi, henüz kesinleşmedi |
-| K2 | Barındırma | Netlify / Cloudflare Pages | Kulübün alan adı Cloudflare'de, Pages bağlamayı kolaylaştırır |
-| K3 | Adres | Kulüp alt alan adı / bağımsız | Kulüp alt alan adı. Adres sonradan değişirse kayıtlı veri taşınmaz, baştan seçilmeli |
-| K4 | Depo | Açık / gizli | Açık olabilir, içinde gizli bilgi yok |
+| K2 | Barındırma | **Karar verildi** | Cloudflare Workers, statik dosya |
+| K3 | Adres | **Karar verildi** | `devamsizlik.nohusiber.com` |
+| K4 | Depo | **Karar verildi** | Açık, GitHub |
 | K5 | Lisans | MIT / GPL / belirtilmemiş | Depo açık olacaksa seçilmeli |
 | K6 | Kulüp uygulamasının teknolojisi | Vanilla modüller / bir çatı | M4 bitince, ekipte kim çalışacaksa onun bildiğine göre |
 | K7 | Giriş ve veritabanı hizmeti | Seçilmedi | M5'te güncel kotalara bakarak |
 
 K3'ün nedeni: `localStorage` alan adına bağlıdır. Kullanıcılar bir adreste kayıt girdikten sonra adres değişirse herkes yedeğini elle taşımak zorunda kalır.
-
-## 11. Claude Code ile ilk oturum
-
-```sh
-git init && git add -A && git commit -m "ilk sürüm"
-claude
-```
-
-Sıradaki istek:
-
-```
-DEVAM.md dosyasını oku ve M0'ı tamamla. K2 ve K3 kararlarını bana sor, sonra yayın ayarlarını hazırla.
-```
-
-Her istekte tek bir hedef ver. Oturum sonunda bu dokümanın 2, 7 ve 8. bölümlerini güncellet, sonraki oturum buradan başlar.

@@ -14,7 +14,7 @@ ES modülleri kullandığı için `index.html` dosyasını çift tıklayarak aç
 
 ## Yayınlama
 
-Klasörü olduğu gibi Netlify'a veya Cloudflare Pages'e yükle. HTTPS üzerinden açılınca telefonda "Ana ekrana ekle" ile kurulur. Her yeni sürümde `sw.js` içindeki `CACHE` adını artır, yoksa kullanıcılar eski sürümü görmeye devam eder. Ad değişince uygulama "Yeni sürüm hazır" der. Yeni eklenen dosyayı `FILES` listesine de yaz.
+Adres `devamsizlik.nohusiber.com`, Cloudflare Workers `main` dalını derleme adımı olmadan yayınlar (adımlar `DEVAM.md`, M0). `_headers` güvenlik ve önbellek başlıklarını taşır. HTTPS üzerinden açılınca telefonda "Ana ekrana ekle" ile kurulur. Her yeni sürümde `sw.js` içindeki `CACHE` adını artır, yoksa kullanıcılar eski sürümü görmeye devam eder. Ad değişince uygulama "Yeni sürüm hazır" der. Yeni eklenen dosyayı `FILES` listesine de yaz.
 
 ## Dosyalar
 
@@ -24,6 +24,7 @@ Klasörü olduğu gibi Netlify'a veya Cloudflare Pages'e yükle. HTTPS üzerinde
 | `calendar.js` | Programı alarmlı takvim dosyasına çevirir. |
 | `store.js` | Depolama arayüzü: `load()`, `save(state)`, isteğe bağlı `watch(fn)` ve `persist()`. |
 | `app.js` | Arayüz. `mount(root, { store })` ile herhangi bir kapsayıcıya bağlanır. |
+| `main.js` | Sayfayı başlatır. |
 | `pwa.js`, `sw.js`, `manifest.json` | Çevrimdışı çalışma, kurulum, güncelleme bildirimi. |
 | `test/` | Hesap ve arayüz testleri. |
 

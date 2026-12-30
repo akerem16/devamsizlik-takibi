@@ -1,0 +1,9 @@
+{
+  // Yalnız statik dosya yayınlar, sunucu kodu yok. name, Cloudflare'deki Worker adıyla aynı olmalı.
+  "name": "devamsizlik",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./",
+    "not_found_handling": "404-page"
+  }
+}

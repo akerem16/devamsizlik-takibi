@@ -3,10 +3,17 @@
 <head>
 <meta charset="utf-8">
 <title>Devamsızlık takibi</title>
-<meta name="claude:search" content="Üniversite öğrencisinin kendi devamsızlığını tuttuğu uygulama. Haftalık ders programı girilir, eksik imzalar işaretlenir, her ders için kalan devamsızlık hakkı imza sayısı olarak görünür. Siyah zemin, beyaz ve kırmızı bloklar. Attendance tracker, absence tracker, yoklama, devam takibi.">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#000000">
 <meta name="description" content="Derslerdeki devamsızlık hakkını imza sayısıyla takip et.">
+<meta name="apple-mobile-web-app-title" content="Devamsızlık">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="tr_TR">
+<meta property="og:title" content="Devamsızlık takibi">
+<meta property="og:description" content="Bu dersten kaç imza daha kaçırabilirsin? Kayıtların yalnız kendi cihazında durur.">
+<meta property="og:url" content="https://devamsizlik.nohusiber.com/">
+<meta property="og:image" content="https://devamsizlik.nohusiber.com/icons/icon-512.png">
+<link rel="canonical" href="https://devamsizlik.nohusiber.com/">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icons/icon-192.png" type="image/png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
@@ -17,12 +24,6 @@
 <div id="app"><p class="boot">Devamsızlık takibi açılıyor</p></div>
 <div class="dv" id="update" hidden><div class="update" role="status"><span>Yeni sürüm hazır.</span><button class="link">Yenile</button></div></div>
 <noscript>Bu uygulama için JavaScript gerekli.</noscript>
-<script type="module">
-import { mount } from './app.js';
-import { localStore } from './store.js';
-import { watchUpdates } from './pwa.js';
-mount(document.getElementById('app'), { store: localStore });
-watchUpdates(document.getElementById('update'));
-</script>
+<script type="module" src="main.js"></script>
 </body>
 </html>

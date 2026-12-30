@@ -1,0 +1,14 @@
+# Siteye yüklenmeyecekler. Depo kökü yayınlandığı için .git burada olmak zorunda.
+.git
+.gitattributes
+.gitignore
+.assetsignore
+.wrangler
+.claude
+node_modules
+wrangler.jsonc
+package.json
+package-lock.json
+README.md
+DEVAM.md
+test

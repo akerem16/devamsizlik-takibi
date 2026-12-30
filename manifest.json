@@ -1,7 +1,9 @@
 {
   "name": "Devamsızlık takibi",
   "short_name": "Devamsızlık",
+  "description": "Derslerdeki devamsızlık hakkını imza sayısıyla takip et.",
   "lang": "tr",
+  "id": "./",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
