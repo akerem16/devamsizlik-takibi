@@ -21,9 +21,14 @@ export class Push extends DurableObject {
 }
 
 export default {
-  fetch(request, env) {
+  async fetch(request, env) {
     if (new URL(request.url).pathname !== '/api/push') return env.ASSETS.fetch(request);
-    const push = env.PUSH.jurisdiction('eu'); // kayıtlar Avrupa Birliği'nde kalır
-    return push.get(push.idFromName('push')).fetch(request);
+    try {
+      const push = env.PUSH.jurisdiction('eu'); // kayıtlar Avrupa Birliği'nde kalır
+      return await push.get(push.idFromName('push')).fetch(request);
+    } catch (e) {
+      console.error(e);
+      return Response.json({ error: 'server', detail: String(e?.message || e).slice(0, 300) }, { status: 500, headers: { 'Cache-Control': 'no-store' } });
+    }
   },
 };
