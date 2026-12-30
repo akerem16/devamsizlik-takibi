@@ -28,7 +28,7 @@ export default {
       return await push.get(push.idFromName('push')).fetch(request);
     } catch (e) {
       console.error(e);
-      return Response.json({ error: 'server', detail: String(e?.message || e).slice(0, 300) }, { status: 500, headers: { 'Cache-Control': 'no-store' } });
+      return Response.json({ error: 'server' }, { status: 500, headers: { 'Cache-Control': 'no-store' } });
     }
   },
 };

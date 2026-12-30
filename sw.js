@@ -1,5 +1,5 @@
 // Yeni sürüm yayınlarken CACHE adını artır.
-const CACHE = 'devamsizlik-8';
+const CACHE = 'devamsizlik-9';
 // index.html listede yok: Cloudflare onu / adresine yönlendirir, yönlendirilmiş yanıt önbellekten sayfa olarak açılmaz.
 const FILES = ['./', 'main.js', 'style.css', 'app.js', 'core.js', 'reminders.js', 'store.js', 'pwa.js', 'push.js', 'manifest.json', 'fonts/sg-latin.woff2', 'fonts/sg-latin-ext.woff2', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable.png'];
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' }))))));
@@ -17,7 +17,12 @@ self.addEventListener('fetch', e => {
 // Bildirim içeriksiz gelir. Ders adı bu cihazdaki plandan bulunur, sunucu onu bilmez.
 const BODY = { before: 'Dersin 10 dakika sonra başlıyor.', start: 'Dersin başlıyor.', end: 'Dersin bitti. Gitmediysen işaretle.' };
 self.addEventListener('push', e => e.waitUntil((async () => {
-  let p = null; try { p = await (await (await caches.open('dv-bildirim')).match('bildirim-plani'))?.json(); } catch {}
+  let p = null;
+  try {
+    const c = await caches.open('dv-bildirim'); p = await (await c.match('bildirim-plani'))?.json();
+    // Deneme metni bir kez gösterilir, hemen ardından gelen ders bildirimi kendi adıyla çıkar.
+    if (p?.hello) await c.put('bildirim-plani', new Response(JSON.stringify({ when: p.when, items: p.items })));
+  } catch {}
   const now = Date.now() / 60000, hit = p?.items?.filter(x => x.at <= now + 1 && now - x.at < 25).at(-1);
   const late = hit && now - hit.at > 3; // geciken bildirimde "10 dakika sonra" demek yanlış olur
   const [title, body] = p?.hello && Date.now() - p.hello < 120000 ? ['Bildirimler açık', 'Ders saatlerinde buradan hatırlatacağım.']

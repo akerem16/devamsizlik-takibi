@@ -1,6 +1,6 @@
 # Devam dokümanı
 
-Son güncelleme: 30 Aralık 2026. Sürüm: 0.8.0.
+Son güncelleme: 30 Aralık 2026. Sürüm: 0.8.1.
 
 Projenin bugünkü halini, kuralların nereden geldiğini ve bundan sonra ne yapılacağını anlatır. Kodla bu doküman çelişirse kod geçerlidir, dokümanı düzelt.
 
